@@ -8,6 +8,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from app.middleware.auth import require_api_key
+from app.services.audit import record_audit
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -137,19 +138,28 @@ async def get_threat(
 @router.patch(
     "/{threat_id}/status",
     response_model=StatusUpdateResponse,
-    dependencies=[Depends(require_api_key)],
 )
 async def update_threat_status(
     threat_id: uuid.UUID,
     body: StatusUpdate,
     session: AsyncSession = Depends(get_session),
+    api_key: str = Depends(require_api_key),
 ) -> Threat:
-    """Update threat status (analyst workflow)."""
+    """Update threat status (analyst workflow). Recorded in the audit log."""
     threat = await session.get(Threat, threat_id)
     if not threat:
         raise HTTPException(status_code=404, detail="Threat not found")
 
+    previous = threat.status.value
     threat.status = body.status
     await session.commit()
     await session.refresh(threat)
+
+    await record_audit(
+        session,
+        action="threat.status_update",
+        api_key=api_key,
+        target_id=threat_id,
+        detail={"from": previous, "to": body.status.value, "note": body.note},
+    )
     return threat

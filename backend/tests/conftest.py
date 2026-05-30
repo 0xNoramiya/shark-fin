@@ -15,8 +15,14 @@ from sqlalchemy.ext.asyncio import (
 from app.classifier.dedup import content_hash
 from app.database import Base, get_session
 from app.models.threat import Severity, SourceType, Threat, ThreatStatus
+# Import side-tables so Base.metadata.create_all builds them for tests.
+from app.models import audit as _audit  # noqa: F401
+from app.models import webhook as _webhook  # noqa: F401
 
 import os
+
+# Tables cleaned between tests, child-before-parent for FK safety.
+_CLEAN_TABLES = ["alerts", "audit_logs", "webhook_subscriptions", "threats"]
 
 TEST_DB_URL = os.getenv(
     "TEST_DATABASE_URL",
@@ -32,13 +38,13 @@ async def db_engine():
         await conn.run_sync(Base.metadata.create_all)
     # Clean before test
     async with engine.begin() as conn:
-        await conn.execute(text("DELETE FROM alerts"))
-        await conn.execute(text("DELETE FROM threats"))
+        for table in _CLEAN_TABLES:
+            await conn.execute(text(f"DELETE FROM {table}"))
     yield engine
     # Clean after test
     async with engine.begin() as conn:
-        await conn.execute(text("DELETE FROM alerts"))
-        await conn.execute(text("DELETE FROM threats"))
+        for table in _CLEAN_TABLES:
+            await conn.execute(text(f"DELETE FROM {table}"))
     await engine.dispose()
 
 

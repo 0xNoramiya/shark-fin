@@ -6,6 +6,7 @@ import ThreatFeed from '../components/ThreatFeed'
 import SourceChart from '../components/SourceChart'
 import ThreatDetail from '../components/ThreatDetail'
 import ThemeToggle from '../components/ThemeToggle'
+import { IS_DEMO } from '../api/client'
 
 export const DemoContext = createContext({ demoThreat: null, statBoost: null })
 
@@ -148,6 +149,13 @@ export default function Dashboard({ theme, toggleTheme }) {
             </button>
             <span className="font-semibold" style={{ color: 'var(--text-primary)', fontSize: '16px', fontFamily: 'var(--font-sans)' }}>SHARK-Fin</span>
             <span className="hidden md:inline text-xs" style={{ color: 'var(--text-muted)', fontFamily: 'var(--font-sans)' }}>Intelijen Ancaman Siber Keuangan</span>
+            {IS_DEMO && (
+              <span title="Data contoh untuk peragaan — bukan data produksi"
+                className="px-2 py-0.5 rounded-md font-medium"
+                style={{ fontSize: '10px', letterSpacing: '0.04em', backgroundColor: 'var(--accent-bg)', color: 'var(--text-muted)', border: '1px solid var(--border-subtle)', fontFamily: 'var(--font-sans)' }}>
+                DEMO · data contoh
+              </span>
+            )}
             <div className="ml-auto flex items-center gap-4">
               <ScanIndicator />
               <ThemeToggle theme={theme} onToggle={toggleTheme} />

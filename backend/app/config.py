@@ -13,6 +13,10 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         case_sensitive=False,
+        # Treat empty env vars (e.g. `TELEGRAM_CHANNELS=` in .env.example) as unset
+        # so optional/complex fields fall back to their defaults instead of failing
+        # to JSON-parse an empty string.
+        env_ignore_empty=True,
     )
 
     # ── Database ──
@@ -59,6 +63,12 @@ class Settings(BaseSettings):
 
     # ── Auth ──
     API_KEYS: str = "sharkfin-demo-key-2026"
+
+    # ── Data Protection (UU PDP No. 27/2022) ──
+    # When False (recommended for production), the original collected content is
+    # never persisted — only the masked content_preview and the SHA-256 hash are
+    # stored. The full text is still used in-memory for classification and dedup.
+    STORE_RAW_CONTENT: bool = False
 
     # ── App ──
     APP_ENV: str = "development"

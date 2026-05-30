@@ -21,7 +21,9 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import text
 
 from app.database import async_session, init_db
+from app.models.audit import AuditLog, fingerprint
 from app.models.threat import Severity, SourceType, Threat, ThreatStatus
+from app.models.webhook import WebhookSubscription
 
 # ──────────────────────────────────────────────────────
 # 3 CRITICAL threats
@@ -484,20 +486,23 @@ async def seed() -> None:
     await init_db()
 
     async with async_session() as session:
-        # Clean existing demo data
-        await session.execute(text("DELETE FROM alerts"))
-        await session.execute(text("DELETE FROM threats"))
+        # Clean existing demo data (child tables first for FK safety)
+        for table in ("alerts", "audit_logs", "webhook_subscriptions", "threats"):
+            await session.execute(text(f"DELETE FROM {table}"))
         await session.commit()
 
         now = datetime.now(timezone.utc)
+        threat_ids: list[uuid.UUID] = []
         for d in ALL_THREATS:
             created = now - timedelta(hours=d["hours_ago"])
             content = d["raw_content"]
             h = hashlib.sha256(content.encode()).hexdigest()
 
             from app.models.threat import mask_sensitive
+            tid = uuid.uuid4()
+            threat_ids.append(tid)
             threat = Threat(
-                id=uuid.uuid4(),
+                id=tid,
                 source_type=d["source_type"],
                 source_url=d["source_url"],
                 raw_content=content,
@@ -516,12 +521,45 @@ async def seed() -> None:
             )
             session.add(threat)
 
+        # Demo webhook subscribers (SOC / CSIRT) so the alert feature is populated.
+        session.add_all([
+            WebhookSubscription(
+                url="https://soc.bri.co.id/hooks/shark-fin",
+                institution="BRI", min_severity="HIGH", api_key="demo-bri-soc-key",
+            ),
+            WebhookSubscription(
+                url="https://csirt-fintech.id/ingest", institution="AFTECH",
+                min_severity="CRITICAL", api_key="demo-aftech-csirt-key",
+            ),
+        ])
+
+        # A few audit entries so the trail is non-empty on a fresh demo.
+        demo_key = fingerprint("sharkfin-demo-key-2026")
+        session.add_all([
+            AuditLog(
+                action="threat.status_update", actor=demo_key,
+                target_id=threat_ids[0],
+                detail={"from": "NEW", "to": "VERIFIED", "note": "Dikonfirmasi analis SOC"},
+                created_at=now - timedelta(hours=5),
+            ),
+            AuditLog(
+                action="report.export", actor=demo_key, target_id=threat_ids[0],
+                detail={"format": "ojk"}, created_at=now - timedelta(hours=4, minutes=30),
+            ),
+            AuditLog(
+                action="webhook.register", actor=demo_key, target_id=None,
+                detail={"institution": "BRI", "min_severity": "HIGH"},
+                created_at=now - timedelta(hours=4),
+            ),
+        ])
+
         await session.commit()
 
     counts = {"CRITICAL": 3, "HIGH": 5, "MEDIUM": 8, "LOW": 4}
     print(f"Seeded {len(ALL_THREATS)} demo threats:")
     for sev, n in counts.items():
         print(f"  {sev}: {n}")
+    print("Seeded 2 webhook subscribers + 3 audit entries.")
     print("Done.")
 
 

@@ -24,3 +24,15 @@ pgdata/
 # OS
 .DS_Store
 Thumbs.db
+.vercel
+
+# Deck render QA artifacts
+.deckshots/
+
+# Trailer render outputs & QA frames (large/regenerable; source + assets are kept)
+media/trailer/renders/
+media/trailer/.qa/
+
+# Hackathon source-brief PDFs (input material) and Windows download sidecars
+/*.pdf
+*:Zone.Identifier

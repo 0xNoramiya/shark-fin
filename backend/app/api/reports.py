@@ -7,6 +7,7 @@ from datetime import timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from app.middleware.auth import require_api_key
+from app.services.audit import record_audit
 from fastapi.responses import PlainTextResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -174,14 +175,17 @@ def _build_rekomendasi(entities: list[dict]) -> str:
 @router.get(
     "/{threat_id}/report",
     response_class=PlainTextResponse,
-    dependencies=[Depends(require_api_key)],
 )
 async def generate_notifikasi_ojk(
     threat_id: uuid.UUID,
     format: str = Query(default="ojk"),
     session: AsyncSession = Depends(get_session),
+    api_key: str = Depends(require_api_key),
 ) -> str:
-    """Generate draft notifikasi awal mengacu SEOJK 29/2022 Bab IX."""
+    """Generate draft notifikasi awal mengacu SEOJK 29/2022 Bab IX.
+
+    Every export is written to the audit log.
+    """
     threat = await session.get(Threat, threat_id)
     if not threat:
         raise HTTPException(status_code=404, detail="Threat not found")
@@ -190,6 +194,14 @@ async def generate_notifikasi_ojk(
     tags = threat.institution_tags or []
     count = len(entities)
     nomor = f"DRAFT-SHARK-{str(threat.id)[:8].upper()}"
+
+    await record_audit(
+        session,
+        action="report.export",
+        api_key=api_key,
+        target_id=threat_id,
+        detail={"format": format},
+    )
 
     if format == "intel":
         return _build_intel_report(threat, entities, tags)

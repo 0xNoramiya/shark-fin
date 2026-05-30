@@ -13,8 +13,11 @@ from sqlalchemy import select
 from app.classifier.dedup import content_hash
 from app.classifier.patterns import EntityType, PatternScanner
 from app.classifier.scorer import RiskScorer
+from app import cache
+from app.config import settings
 from app.database import async_session
 from app.models.threat import SourceType, Threat
+from app.services.webhook import dispatch_webhooks
 
 logger = logging.getLogger(__name__)
 
@@ -40,14 +43,17 @@ async def _process_intel(
     metadata: dict,
 ) -> None:
     """Classify, score, deduplicate, and persist a single intel item."""
-    # Dedup check
+    # Dedup check — Redis fast-path first (shared across workers), DB authoritative.
     h = content_hash(content)
+    if await cache.seen_recently(h):
+        return
 
     async with async_session() as session:
         exists = await session.scalar(
             select(Threat.id).where(Threat.content_hash == h)
         )
         if exists:
+            await cache.remember(h)
             return
 
         # Classify
@@ -82,10 +88,21 @@ async def _process_intel(
         from app.models.threat import mask_sensitive
         preview = mask_sensitive(content)
 
+        # UU PDP data minimisation: when STORE_RAW_CONTENT is disabled we never
+        # persist the original text — only the masked preview survives storage.
+        stored_raw = content if settings.STORE_RAW_CONTENT else preview
+
+        # Per-type entity counts for the alert payload (no sensitive values).
+        entity_counts: dict[str, int] = {}
+        for e in entities:
+            entity_counts[e.pattern_type.value] = (
+                entity_counts.get(e.pattern_type.value, 0) + 1
+            )
+
         threat = Threat(
             source_type=_SOURCE_MAP.get(source_type_str, SourceType.PASTE),
             source_url=source_url,
-            raw_content=content,
+            raw_content=stored_raw,
             content_preview=preview,
             detected_entities={
                 "entities": [e.to_dict() for e in entities],
@@ -98,10 +115,31 @@ async def _process_intel(
         )
         session.add(threat)
         await session.commit()
+        await cache.remember(h)
         logger.info(
             "Saved threat score=%d severity=%s from %s",
             risk.score, risk.severity.value, source_url,
         )
+
+        # Fire alerts to matching webhook subscribers. Best-effort: a webhook
+        # failure must never break the collection pipeline.
+        try:
+            await dispatch_webhooks(
+                {
+                    "threat_id": str(threat.id),
+                    "severity": risk.severity.value,
+                    "risk_score": risk.score,
+                    "source_type": threat.source_type.value,
+                    "source_url": source_url,
+                    "institution_tags": institution_tags,
+                    "content_preview": preview,
+                    "entity_counts": entity_counts,
+                },
+                risk.severity.value,
+                session,
+            )
+        except Exception:
+            logger.exception("Webhook dispatch failed for %s", source_url)
 
 
 async def run_telegram_collector() -> None:

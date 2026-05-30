@@ -16,6 +16,12 @@
 
 ---
 
+## 📋 Dokumentasi Tahap 2 (Digdaya x Hackathon 2026)
+
+Proposal *2nd Submission* lengkap (mengikuti template resmi *Panduan Tahap 2*) beserta artefak pendukung tersedia di **[`docs/`](docs/README.md)**:
+
+[Proposal Tahap 2](docs/PROPOSAL-TAHAP-2.md) · [Validasi Pasar](docs/MARKET-VALIDATION.md) · [Business Model Canvas](docs/BUSINESS-MODEL-CANVAS.md) · [Arsitektur Sistem](docs/SYSTEM-ARCHITECTURE.md) · [Pitch Deck Outline](docs/PITCH-DECK-OUTLINE.md) · [Progress Log](docs/PROGRESS-LOG.md)
+
 ## Masalah
 
 Menurut data BSSN, Indonesia mengalami lebih dari 400 juta anomali trafik siber pada tahun 2023, dengan sektor keuangan menjadi target utama. OJK mencatat peningkatan 53% kasus kebocoran data nasabah di industri perbankan dan fintech sepanjang 2024-2025. Data kartu kredit, NIK, NPWP, dan kredensial internet banking Indonesia secara rutin diperjualbelikan di kanal Telegram, paste site, dan dark web — seringkali terdeteksi oleh pelaku kejahatan lebih cepat daripada oleh lembaga keuangan itu sendiri.
