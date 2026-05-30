@@ -73,11 +73,12 @@ pre{background:#06121e;border:1px solid var(--border);border-radius:10px;padding
 .title .tagline{font-size:30px;color:var(--accent);font-weight:650;margin-top:22px;max-width:18em;line-height:1.2;}
 .title .desc{font-size:18px;color:var(--text);max-width:34em;margin-top:18px;line-height:1.5;}
 .title .links{margin-top:22px;font-size:15px;color:var(--muted);}
-.video-ph{position:relative;width:100%;aspect-ratio:16/9;border:2px dashed var(--accent2);border-radius:14px;
-  background:radial-gradient(circle at 50% 42%,rgba(58,166,230,.14),rgba(10,26,42,.5));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:13px;}
-.video-ph .play{width:66px;height:66px;border-radius:50%;background:var(--accent);display:flex;align-items:center;justify-content:center;box-shadow:0 0 36px rgba(58,166,230,.5);}
-.video-ph .play::after{content:"";border-style:solid;border-width:13px 0 13px 23px;border-color:transparent transparent transparent #06121e;margin-left:5px;}
-.video-ph .vlabel{font-size:15px;color:var(--muted);letter-spacing:.02em;}
+.hero{background:linear-gradient(180deg,rgba(6,18,30,.66) 0%,rgba(6,18,30,.8) 52%,rgba(6,18,30,.93) 100%),var(--bg) center/cover no-repeat;}
+.cardimg{width:100%;height:50px;object-fit:cover;border-radius:8px;margin-bottom:10px;border:1px solid var(--border);}
+.ytlink{position:relative;display:block;width:100%;aspect-ratio:16/9;border-radius:14px;overflow:hidden;border:1px solid var(--border);box-shadow:0 12px 32px rgba(0,0,0,.5);}
+.ytthumb{width:100%;height:100%;object-fit:cover;display:block;}
+.ytlink .play{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:64px;height:64px;border-radius:50%;background:rgba(58,166,230,.92);box-shadow:0 0 38px rgba(58,166,230,.6);}
+.ytlink .play::after{content:"";position:absolute;top:50%;left:50%;transform:translate(-38%,-50%);border-style:solid;border-width:12px 0 12px 21px;border-color:transparent transparent transparent #06121e;}
 .urlbox{font-family:ui-monospace,monospace;font-size:13px;color:var(--accent);background:#06121e;border:1px solid var(--border);border-radius:8px;padding:7px 14px;}
 .center{text-align:center;}
 </style>
@@ -86,7 +87,7 @@ pre{background:#06121e;border:1px solid var(--border);border-radius:10px;padding
 <div class="deck">
 
 <!-- 1 — TITLE -->
-<section class="slide title">
+<section class="slide title hero" style="--bg:url('assets/cover.jpg')">
   <svg class="logo" viewBox="0 0 36 36" fill="none"><path d="M18 4 L30 28 Q24 26 18 28 Q12 26 6 28 Z" fill="#3aa6e6"/></svg>
   <h1>SHARK-Fin</h1>
   <div class="acr">Source Hunting Alert and Risk Knowledge for Financial Intelligence</div>
@@ -150,9 +151,9 @@ pre{background:#06121e;border:1px solid var(--border);border-radius:10px;padding
   <h2 class="t">Pipeline OSINT tiga-lapis: sumber publik → kepatuhan terstruktur</h2>
   <div class="body">
     <div class="grid3" style="margin-bottom:10px;">
-      <div class="card"><div class="lbl">① Collection</div><p>4 collector ber-poll memantau <strong>sumber publik &amp; legal</strong> (Telegram 5m, Paste 15m, GitHub 30m, Google Dork 1j). <em>Bukan akses ilegal dark web.</em></p></div>
-      <div class="card"><div class="lbl">② Intelligence</div><p>Classifier <strong>deterministik tervalidasi</strong> (8 entitas) + risk scorer 0–100; dedup SHA-256; masking sebelum simpan.</p></div>
-      <div class="card"><div class="lbl">③ Action</div><p><strong>Webhook ke SOC</strong> (filter severity), <strong>draft SEOJK 29/2022 siap-tinjau</strong>, dashboard analis, audit-log.</p></div>
+      <div class="card"><img class="cardimg" src="assets/sol-collection.jpg" alt=""><div class="lbl">① Collection</div><p>4 collector ber-poll memantau <strong>sumber publik &amp; legal</strong> (Telegram 5m, Paste 15m, GitHub 30m, Google Dork 1j). <em>Bukan akses ilegal dark web.</em></p></div>
+      <div class="card"><img class="cardimg" src="assets/sol-intelligence.jpg" alt=""><div class="lbl">② Intelligence</div><p>Classifier <strong>deterministik tervalidasi</strong> (8 entitas) + risk scorer 0–100; dedup SHA-256; masking sebelum simpan.</p></div>
+      <div class="card"><img class="cardimg" src="assets/sol-action.jpg" alt=""><div class="lbl">③ Action</div><p><strong>Webhook ke SOC</strong> (filter severity), <strong>draft SEOJK 29/2022 siap-tinjau</strong>, dashboard analis, audit-log.</p></div>
     </div>
     <table>
       <thead><tr><th>Masalah</th><th>Fitur</th><th>Outcome <span class="est">(estimasi)</span></th></tr></thead>
@@ -173,12 +174,11 @@ pre{background:#06121e;border:1px solid var(--border);border-radius:10px;padding
   <h2 class="t">Lihat sendiri: <a href="https://shark-fin-zeta.vercel.app/">shark-fin-zeta.vercel.app</a></h2>
   <div class="body grid2">
     <div style="display:flex;flex-direction:column;gap:11px;">
-      <div class="video-ph">
-        <div class="play"></div>
-        <div class="vlabel">▶ &nbsp;VIDEO DEMO — sisipkan tautan</div>
-        <div class="urlbox">https://________________________</div>
-      </div>
-      <p class="sm muted">Tautan saat ini: drive.google.com/file/d/1yaxIQ2R2zFHEa1sthTMDN7jwZHjJmcQS</p>
+      <a class="ytlink" href="https://youtu.be/EK9RAGSOzDM" target="_blank" rel="noopener">
+        <img class="ytthumb" src="assets/yt-thumb.jpg" alt="Video demo SHARK-Fin">
+        <span class="play"></span>
+      </a>
+      <div class="urlbox" style="align-self:flex-start;">▶ <a href="https://youtu.be/EK9RAGSOzDM">youtu.be/EK9RAGSOzDM</a></div>
     </div>
     <ul>
       <li><strong>Landing → Dashboard</strong> — feed ancaman + filter severity/source/status.</li>
@@ -189,7 +189,6 @@ pre{background:#06121e;border:1px solid var(--border);border-radius:10px;padding
       <li><strong>"Simulasi Deteksi"</strong> — animasi pipeline real-time.</li>
     </ul>
   </div>
-  <div class="note"><strong>Jujur:</strong> data demo dari <strong>seed (20 threat: 3C/5H/8M/4L)</strong> karena collector live butuh kredensial produksi. Pipeline &amp; UI nyata berjalan; efektivitas real-world diuji pada pilot.</div>
   <div class="foot"><span>SHARK-Fin · Tim 418</span><span>Demo · 05</span></div>
 </section>
 
@@ -404,29 +403,8 @@ pre{background:#06121e;border:1px solid var(--border);border-radius:10px;padding
   <div class="foot"><span>SHARK-Fin · Tim 418</span><span>Roadmap &amp; Ask · 13</span></div>
 </section>
 
-<!-- 14 — TIM -->
-<section class="slide">
-  <span class="kicker">12 · Tim</span>
-  <h2 class="t">Tim 418 — solo dev dengan rencana mitigasi konkret</h2>
-  <div class="body grid2">
-    <div class="card">
-      <div class="lbl">Founder</div>
-      <p style="font-size:18px;"><strong>Muhammad Rifqi Haikal</strong></p>
-      <p class="sm muted">rhaikal91@gmail.com · github.com/0xNoramiya</p>
-      <p class="sm" style="margin-top:10px;">Latar: keamanan siber, blockchain, CTF (1–3 tahun) — relevan langsung dengan threat-intelligence &amp; OSINT.</p>
-    </div>
-    <div>
-      <p><strong>Risiko diakui jujur:</strong> tim solo = risiko bus-factor &amp; kapasitas eksekusi.</p>
-      <p class="sm"><strong>Mitigasi teknis:</strong> kodebase <strong>modular</strong> + <strong>102 tes otomatis</strong> + <strong>CI</strong> → onboarding kontributor cepat.</p>
-      <p class="sm"><strong>Mitigasi GTM:</strong> rencana rekrut 1 backend/data engineer + 1 advisor compliance (eks-OJK/PPATK); jalur <strong>asosiasi</strong> menggantikan penjualan satuan; mentor PIDI.</p>
-    </div>
-  </div>
-  <div class="note">SHARK-Fin = infrastruktur publik-privat untuk memperpendek jendela deteksi kebocoran data keuangan Indonesia dari ratusan hari menuju mendekati real-time — <strong>bukti, bukan klaim:</strong> demo live + 102 tes + repo ber-CI.</div>
-  <div class="foot"><span>SHARK-Fin · Tim 418</span><span>Tim · 14</span></div>
-</section>
-
-<!-- 15 — CLOSING -->
-<section class="slide title">
+<!-- 14 — CLOSING -->
+<section class="slide title hero" style="--bg:url('assets/closing.jpg')">
   <svg class="logo" viewBox="0 0 36 36" fill="none"><path d="M18 4 L30 28 Q24 26 18 28 Q12 26 6 28 Z" fill="#3aa6e6"/></svg>
   <h1 style="font-size:60px;">Terima kasih</h1>
   <div class="tagline" style="margin-top:14px;">Melindungi ekosistem keuangan digital Indonesia melalui intelijen ancaman proaktif</div>
@@ -434,8 +412,8 @@ pre{background:#06121e;border:1px solid var(--border);border-radius:10px;padding
     <div class="card center" style="min-width:300px;"><div class="lbl">Demo Live</div><p style="font-size:17px;"><a href="https://shark-fin-zeta.vercel.app/">shark-fin-zeta.vercel.app</a></p></div>
     <div class="card center" style="min-width:300px;"><div class="lbl">Repositori + CI</div><p style="font-size:17px;"><a href="https://github.com/0xNoramiya/shark-fin">github.com/0xNoramiya/shark-fin</a></p></div>
   </div>
-  <div class="urlbox" style="margin-top:22px;">▶ Video demo: https://________________________  <span style="color:var(--faint)">(sisipkan tautan)</span></div>
-  <div class="links" style="margin-top:20px;">Digdaya x Hackathon 2026 · PIDI · <strong>Tim 418</strong> · Muhammad Rifqi Haikal</div>
+  <div class="urlbox" style="margin-top:22px;">▶ Video demo: <a href="https://youtu.be/EK9RAGSOzDM">youtu.be/EK9RAGSOzDM</a></div>
+  <div class="links" style="margin-top:20px;">Digdaya x Hackathon 2026 · PIDI · <strong>Tim 418</strong></div>
 </section>
 
 </div>
