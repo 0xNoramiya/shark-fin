@@ -48,14 +48,10 @@ until docker compose exec -T postgres pg_isready -U siakfin -q 2>/dev/null; do
 done
 echo "      PostgreSQL siap."
 
-# 4. Initialize database tables (dev mode — creates tables directly)
-echo "[4/5] Inisialisasi tabel database..."
-docker compose exec -T backend python -c "
-import asyncio
-from app.database import init_db
-asyncio.run(init_db())
-print('      Tabel berhasil dibuat.')
-"
+# 4. Apply database migrations
+echo "[4/5] Menerapkan migrasi database..."
+docker compose exec -T backend alembic upgrade head
+echo "      Skema database siap."
 
 # 5. Seed demo data
 echo "[5/5] Mengisi data demo (20 ancaman)..."

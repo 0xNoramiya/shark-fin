@@ -18,10 +18,10 @@ All runtime commands assume Docker (4 services: `postgres`, `redis`, `backend`, 
 cp .env.example .env && docker compose up -d --build
 docker compose exec backend python -m scripts.seed_demo   # seed demo data
 
-# Tests (102 total)
+# Tests (317 total)
 docker compose exec backend pytest -v                                    # all
-docker compose exec backend pytest tests/test_patterns.py tests/test_scorer.py -v   # non-DB tests
-docker compose exec backend pytest tests/test_api.py tests/test_webhook.py tests/test_audit.py -v  # DB tests (need Postgres)
+docker compose exec backend pytest tests/test_patterns.py tests/test_scorer.py tests/test_collectors.py tests/test_enrichment.py -v   # non-DB tests (267)
+docker compose exec backend pytest tests/test_api.py tests/test_pipeline.py tests/test_webhook.py tests/test_audit.py -v  # DB tests (50, need Postgres)
 docker compose exec backend pytest tests/test_patterns.py::test_name -v  # single test
 
 # Tests outside Docker — point at the host-exposed Postgres (port 5433)
@@ -68,6 +68,31 @@ dispatch_webhooks()    → POST to severity-matched subscribers (best-effort)
   - **NIK/credit-card disambiguation:** a 16-digit number that passes Luhn is treated as a credit card and skipped by the NIK scanner. Keep this ordering in mind when editing either detector.
 - `scorer.py` — base weight per entity type × confidence, then volume / freshness / source-credibility multipliers, clamped to 0–100.
 
+### LLM enrichment (`app/enrichment/`) — advisory, never in the decision path
+Optional layer, inert when `ANTHROPIC_API_KEY` is unset (which is how CI and the
+test suite run it). Two invariants govern every change here:
+
+1. **It cannot alter `risk_score` or `severity`.** Detection and scoring stay
+   deterministic and explainable — that property is what a regulator is being
+   asked to accept, and a probabilistic model inside it would end the claim.
+   Model output lands in the `enrichment` JSONB column *beside* the verdict.
+2. **It is never shown raw collected content.** `queries.py` sees only existing
+   queries; `adjudicator.py` sees a `ShapeReport` (token lengths, character
+   classes, line counts — no values); `brief.py` sees the already-redacted
+   preview and its output is redacted again on the way out.
+
+`guard.py` validates every generated search query against an operator allowlist
+before execution and refuses `inurl:login`-style recon, which is outside the
+documented solution boundary. A finding surfaced by model judgement alone
+(bare-username combolists, which no regex can anchor) is stored with
+`needs_human_review=True` at a fixed `PROVISIONAL_SCORE` and **dispatches no
+webhook** — an analyst confirms it first.
+
+When adding to this package: take an injectable `llm` parameter so tests can
+fake it, return `None` on every failure path rather than raising, and if the new
+call sees content, prove in a test that no value from the input reaches the
+prompt.
+
 ### Two separate `Severity` enums — important gotcha
 `classifier/scorer.py` and `models/threat.py` each define their own `Severity`. `scheduler.py` maps scorer-severity → model-severity by `.value`. If you add a severity tier, add it in **both** and update the map.
 
@@ -90,7 +115,10 @@ dispatch_webhooks()    → POST to severity-matched subscribers (best-effort)
 - `app/cache.py` is an **optional** Redis accelerator (recent-hash dedup set + `/health` ping). Postgres stays authoritative; if Redis is down every cache op is a graceful no-op, so tests/CI run without it.
 
 ### Schema management
-- **No Alembic migrations** despite `alembic` being in `requirements.txt`. Tables are created at startup via `init_db()` → `Base.metadata.create_all`. New models must be imported in `main.py` (and `tests/conftest.py`) to register on `Base.metadata`. Schema changes take effect only on a fresh DB (drop the `pgdata` volume or alter manually). `conftest.py` cleans `_CLEAN_TABLES` between tests — add new tables there.
+- **Alembic owns the schema.** The backend container runs `alembic upgrade head` before uvicorn (see `backend/Dockerfile`). `alembic/env.py` is async and pulls the URL from `app.config.settings`, so credentials stay in `.env`.
+- After changing a model: `docker compose exec backend alembic revision --autogenerate -m "..."`, read the generated file (autogenerate misses table/column *renames* — it emits a drop+create), then `alembic upgrade head`.
+- **A new model must be imported in `alembic/env.py`** or autogenerate won't see it and will emit an empty migration instead of failing. Also import it in `tests/conftest.py`, and add its table to `_CLEAN_TABLES` there.
+- Tests still build their schema with `Base.metadata.create_all` (via `init_db()`) for speed, so models and migrations can drift. CI runs `alembic check` to catch that — it fails if a model change has no matching migration. Run it locally before pushing a model change.
 
 ### Frontend (`frontend/src/`)
 - React 18 + Vite, two routes (`/` Landing, `/dashboard`), both `React.lazy`-loaded. State via `@tanstack/react-query` (30s auto-refresh). Charts via Recharts. Theme via CSS variables + `useTheme` (localStorage).

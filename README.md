@@ -24,7 +24,11 @@ Proposal *2nd Submission* lengkap (mengikuti template resmi *Panduan Tahap 2*) b
 
 ## Masalah
 
-Menurut data BSSN, Indonesia mengalami lebih dari 400 juta anomali trafik siber pada tahun 2023, dengan sektor keuangan menjadi target utama. OJK mencatat peningkatan 53% kasus kebocoran data nasabah di industri perbankan dan fintech sepanjang 2024-2025. Data kartu kredit, NIK, NPWP, dan kredensial internet banking Indonesia secara rutin diperjualbelikan di kanal Telegram, paste site, dan dark web — seringkali terdeteksi oleh pelaku kejahatan lebih cepat daripada oleh lembaga keuangan itu sendiri.
+Indonesia menempati **peringkat ke-8 dunia** dalam jumlah akun bocor sepanjang 2020–2024 ([Surfshark via Databoks](https://databoks.katadata.co.id/en/technology-telecommunications/statistics/cc5473708a4f8dc)). Per September 2024, BSSN memverifikasi **7 juta akun** beredar di dark web dari 450+ instansi, sekitar 3% di antaranya sektor keuangan ([OJK via CNBC Indonesia, 26 Nov 2024](https://www.cnbcindonesia.com/market/20241126154403-17-591286)). Sepanjang 2024 tercatat **56,1 juta indikator paparan** dari 461 instansi, 3,58% sektor keuangan ([BSSN via Bisnis.com, 9 Okt 2025](https://teknologi.bisnis.com/read/20251009/84/1918979)) — dua angka ini memakai basis hitung berbeda (akun terverifikasi vs indikator paparan) dan tidak dapat dijumlahkan.
+
+Pola yang berulang bukan sekadar volume, melainkan **siapa yang menemukan lebih dulu**: BRI Life (±2 juta nasabah, 2021) terungkap lewat akun eksternal @UnderTheBreach; BPJS Kesehatan (279 juta, 2021) lewat pengguna forum; paspor RI (34,9 juta, 2023) lewat peneliti independen. Dalam setiap kasus, lembaga mengetahui datanya bocor dari pihak luar.
+
+Di sisi lain, kewajiban justru berjalan cepat: **SEOJK 29/SEOJK.03/2022** menuntut notifikasi awal dalam **24 jam**, sedangkan rata-rata waktu identifikasi breach di sektor keuangan global adalah **±168 hari** ([IBM Cost of a Data Breach 2024](https://www.ibm.com/think/insights/cost-of-a-data-breach-2024-financial-industry)). Selisih itulah masalahnya: jam mulai berdetak saat kebocoran diketahui, dan hari ini yang memberitahu adalah orang lain.
 
 Saat ini, tidak ada platform terpusat yang secara proaktif memonitor sumber-sumber publik (OSINT) untuk mendeteksi kebocoran data keuangan Indonesia secara real-time. Lembaga keuangan dan regulator (BI, OJK, BSSN) membutuhkan early warning system yang mampu mendeteksi, mengklasifikasi, dan melaporkan ancaman siber keuangan sebelum data yang bocor disalahgunakan secara masif.
 
@@ -32,7 +36,7 @@ Saat ini, tidak ada platform terpusat yang secara proaktif memonitor sumber-sumb
 
 SHARK-Fin adalah platform intelijen ancaman siber yang secara otomatis:
 1. **Mengumpulkan** data dari 4 sumber publik (Telegram, Pastebin, GitHub Code Search, Google Custom Search)
-2. **Mengklasifikasi** konten menggunakan regex pattern khusus Indonesia (kartu kredit dengan validasi Luhn + BIN 30+ bank, NIK dengan validasi tanggal + provinsi, NPWP dengan checksum)
+2. **Mengklasifikasi** konten menggunakan regex pattern khusus Indonesia (kartu kredit dengan validasi Luhn + BIN 10 bank nasional, NIK dengan validasi tanggal + provinsi, NPWP dengan checksum)
 3. **Menilai risiko** dengan scoring engine multi-faktor (0-100) berdasarkan volume, freshness, kredibilitas sumber, dan tipe data
 4. **Menyamarkan data** sensitif sebelum penyimpanan sesuai prinsip minimisasi data (UU PDP Pasal 16)
 5. **Menyiapkan draft** notifikasi awal mengacu SEOJK 29/SEOJK.03/2022 Bab IX untuk membantu bank memenuhi kewajiban notifikasi 24 jam ke OJK
@@ -74,7 +78,7 @@ SHARK-Fin adalah platform intelijen ancaman siber yang secara otomatis:
                                   v
          +----------------------------------------------------+
          |              DATABASE LAYER                         |
-         |         PostgreSQL  |  Redis (queue/cache)          |
+         |         PostgreSQL  |  Redis (cache dedup)          |
          +------------------------+---+------------------------+
                                   |
                +------------------+------------------+
@@ -147,8 +151,8 @@ API_KEYS=sharkfin-demo-key-2026,production-key-here
 ## Fitur Utama
 
 - **4 OSINT Collectors Aktif** — Telegram (Telethon), Paste Site (httpx), GitHub Code Search API, Google Custom Search API — semua berjalan otomatis via scheduler
-- **Deteksi Data Keuangan Indonesia** — Pattern matching khusus untuk kartu kredit (BIN 30+ bank Indonesia + Luhn), NIK (validasi tanggal + provinsi + gender), NPWP (weighted-sum checksum), nomor rekening (prefix bank), kredensial, CVV
-- **Risk Scoring Engine** — Skor 0-100 dengan multiplier volume (>100 record = 1.5x), freshness (<1 jam = 1.3x), dan kredibilitas sumber
+- **Deteksi Data Keuangan Indonesia** — Pattern matching khusus untuk kartu kredit (Luhn + tabel BIN 10 bank nasional), NIK (validasi tanggal + provinsi + gender), NPWP (weighted-sum checksum), nomor rekening (prefix bank), kredensial, CVV
+- **Risk Scoring Engine** — Skor 0-100 dengan multiplier volume berjenjang (≥100 = 1.2x hingga ≥100.000 = 2.0x), freshness (<1 jam = 1.3x), dan kredibilitas sumber
 - **Data Masking (UU PDP)** — Semua data sensitif disamarkan sebelum penyimpanan. Konten asli tidak pernah disimpan atau dikembalikan via API. Hash SHA-256 untuk verifikasi tanpa ekspos data
 - **API Key Authentication** — Endpoint write/report dilindungi `X-API-Key`. Endpoint read (list, detail, stats) tetap publik untuk dashboard
 - **Webhook Alert System** — Registrasi webhook subscriber dengan filter severity. Dispatch otomatis ke SOC/CSIRT saat threat terdeteksi
@@ -159,7 +163,7 @@ API_KEYS=sharkfin-demo-key-2026,production-key-here
 - **Status Workflow** — Alur kerja analis: Baru → Terverifikasi → Dimitigasi / Positif Palsu
 - **Deduplication** — SHA-256 hash per konten untuk mencegah duplikasi
 - **Code Splitting** — Frontend bundle di-split (chunk terbesar <400 KB), lazy loading halaman
-- **93 Automated Tests** — Pattern matching, risk scoring, dan API integration tests
+- **317 Automated Tests** — Pattern matching, redaksi, risk scoring, pipeline, collectors, enrichment, webhook, audit, dan API integration tests
 
 ## API Endpoints
 
@@ -174,16 +178,18 @@ API_KEYS=sharkfin-demo-key-2026,production-key-here
 | POST | `/api/v1/alerts/webhook/register` | 🔒 API Key | Registrasi webhook subscriber |
 | GET | `/api/v1/alerts/webhook/subscriptions` | 🔒 API Key | List webhook aktif |
 | DELETE | `/api/v1/alerts/webhook/{id}` | 🔒 API Key | Hapus webhook |
+| GET | `/api/v1/audit` | 🔒 API Key | Jejak audit terbaru (filter `action`, limit 1-500) |
 | GET | `/health` | Publik | Health check |
 
 ## Running Tests
 
 ```bash
-# Inside Docker (recommended) — semua 93 tests
+# Inside Docker (recommended) — semua 317 tests
 docker compose exec backend pytest -v
 
-# Non-DB tests saja (79 tests, tanpa PostgreSQL)
-docker compose exec backend pytest tests/test_patterns.py tests/test_scorer.py -v
+# Non-DB tests saja (267 tests, tanpa PostgreSQL)
+docker compose exec backend pytest tests/test_patterns.py tests/test_scorer.py \
+  tests/test_collectors.py tests/test_enrichment.py -v
 
 # Outside Docker (perlu PostgreSQL lokal di port 5433)
 export TEST_DATABASE_URL="postgresql+asyncpg://siakfin:siakfin@localhost:5433/siakfin"
@@ -214,7 +220,7 @@ Collector yang tidak dikonfigurasi (token/key kosong) akan di-skip dengan warnin
 |-------|-----------|--------|
 | Backend | Python 3.11, FastAPI, Uvicorn | REST API, classifier, scoring engine |
 | Database | PostgreSQL 16 + asyncpg | Penyimpanan threat intelligence |
-| Cache | Redis 7 | Queue dan caching |
+| Cache | Redis 7 (opsional) | Akselerator jalur-cepat dedup — **bukan** antrian. PostgreSQL tetap otoritatif; bila Redis mati, seluruh operasi cache jadi no-op dan pipeline tetap jalan |
 | Scheduler | APScheduler | Orchestrasi 4 collector (5m/15m/30m/1h) |
 | Collectors | Telethon, httpx | Telegram, Paste Site, GitHub, Google CSE |
 | Classifier | Regex + validasi algoritmik | Luhn, NIK date, NPWP checksum, BIN matching |
@@ -235,7 +241,7 @@ Collector yang tidak dikonfigurasi (token/key kosong) akan di-skip dengan warnin
 | Early warning system | Auto-classification + risk scoring + webhook dispatch ke SOC |
 | Regulatory compliance | Draft notifikasi awal mengacu SEOJK 29/SEOJK.03/2022 Bab IX |
 | Kolaborasi stakeholder | REST API + webhook untuk integrasi dengan sistem BI, OJK, BSSN |
-| Testing & reliability | 93 automated tests, one-command Docker deployment |
+| Testing & reliability | 317 automated tests, one-command Docker deployment |
 
 ## Catatan Legal & Etika
 
