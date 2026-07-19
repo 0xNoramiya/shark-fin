@@ -8,9 +8,9 @@
 ## Catatan Penyaji (Speaker Notes — baca dulu sebelum menyusun slide)
 
 - **Durasi target:** 13 slide untuk pitch ~8-10 menit (≈40-45 detik/slide), dengan Slide Demo (6) sebagai puncak yang boleh memakan waktu lebih panjang.
-- **Aturan kejujuran (wajib dipatuhi seluruh slide):** classifier adalah **deteksi deterministik tervalidasi (regex + validasi algoritmik), bukan NLP/ML**. Setiap angka adopsi, harga, pasar, dampak, dan MTTD ditandai **"estimasi"**. Window deteksi `<24 jam` adalah **target rancangan**, bukan hasil terukur — data demo berasal dari **seed (20 threat)** karena collector live butuh kredensial produksi.
-- **Klaim yang sudah LIVE dan teruji (boleh diklaim tegas):** pipeline Collection → Intelligence → Action, classifier 8 entitas, risk scorer 0-100, masking dua-lapis UU PDP, webhook dispatch ke SOC, audit-log, draft SEOJK 29/2022 siap-tinjau, 102 tes otomatis lulus.
-- **Klaim yang masih ROADMAP (sebut sebagai visi, bukan kapabilitas saat ini):** feed pengawasan lintas-lembaga (Suptech / FS-ISAC), multi-tenant penuh, Alembic migration, deployment multi-worker, enkripsi at-rest, RBAC.
+- **Aturan kejujuran (wajib dipatuhi seluruh slide):** classifier adalah **deteksi deterministik tervalidasi (regex + validasi algoritmik), bukan NLP/ML**. Setiap angka adopsi, harga, pasar, dampak, dan MTTD ditandai **"estimasi"**. Window deteksi `<24 jam` adalah **target rancangan**, bukan hasil terukur — data demo berasal dari **seed (16 threat)** karena collector live butuh kredensial produksi.
+- **Klaim yang sudah LIVE dan teruji (boleh diklaim tegas):** pipeline Collection → Intelligence → Action, classifier 8 entitas, risk scorer 0-100, masking dua-lapis UU PDP, webhook dispatch ber-HMAC ke SOC (secret terenkripsi at-rest), audit-log, draft SEOJK 29/2022 siap-tinjau, migrasi skema Alembic (4 migrasi + gerbang `alembic check` di CI), lapisan enrichment LLM opsional yang bersifat advisory, 317 tes otomatis lulus.
+- **Klaim yang masih ROADMAP (sebut sebagai visi, bukan kapabilitas saat ini):** feed pengawasan lintas-lembaga (Suptech / FS-ISAC), multi-tenant penuh, deployment multi-worker, enkripsi at-rest menyeluruh, RBAC.
 - **Bukti tertaut:** demo live `https://shark-fin-zeta.vercel.app/`, repo + CI `https://github.com/0xNoramiya/shark-fin`.
 
 ---
@@ -92,11 +92,11 @@
 
 - **Alur demo (live):**
   1. **Landing → Dashboard** — feed ancaman dengan filter severity/source/status.
-  2. **Threat detail** — entitas terdeteksi sudah **tersamar** (mis. kartu kredit `405290******0000`, NIK `121212**`, kredensial `***`) + skor risiko + faktor penilaian.
+  2. **Threat detail** — entitas terdeteksi sudah **tersamar** (mis. kartu kredit `405290******0000`, NIK `320101**********`, kredensial `***`) + skor risiko + faktor penilaian.
   3. **Status workflow** — analis: `NEW → VERIFIED → MITIGATED` (ber-audit, butuh `X-API-Key`).
   4. **Ekspor laporan** — `GET /threats/{id}/report?format=ojk` menghasilkan **draft SEOJK 29/2022 Bab IX** siap-tinjau (Bahasa Indonesia).
   5. **Webhook & audit** — registrasi subscriber SOC + jejak audit `report.export` / `threat.status_update`.
-- **Pengakuan jujur (disampaikan saat demo):** data yang tampil berasal dari **seed (20 threat: 3 CRITICAL / 5 HIGH / 8 MEDIUM / 4 LOW)** karena collector live memerlukan kredensial produksi (Telegram/GitHub/Google CSE). Pipeline & UI **nyata berjalan**; efektivitas deteksi real-world diuji pada pilot.
+- **Pengakuan jujur (disampaikan saat demo):** data yang tampil berasal dari **seed (16 baris dipersistensi dari 19 kandidat — 3 dibuang karena tak mengandung entitas terdeteksi; distribusi 5 CRITICAL / 2 HIGH / 2 MEDIUM / 7 LOW, dihitung scorer, bukan ditulis tangan)** karena collector live memerlukan kredensial produksi (Telegram/GitHub/Google CSE). Pipeline & UI **nyata berjalan**; efektivitas deteksi real-world diuji pada pilot.
 - *Lampiran: screenshot `docs/screenshots/dashboard.png`, `landing.png`; contoh draft SEOJK yang dihasilkan.*
 
 ---
@@ -146,7 +146,8 @@ collectors/*.collect() → RawIntel
 
 - **API `/api/v1`:** threats (feed/detail/status), reports (draft OJK/intel), alerts (webhook CRUD), stats, audit. **Auth `X-API-Key`** pada endpoint tulis/ekspor/audit; baca bersifat publik. `/health` melaporkan status DB & Redis.
 - **Keamanan & privasi (UU PDP Pasal 16):** masking dua-lapis; mode **hash-only (default)**; actor audit = **fingerprint SHA-256 kunci (non-reversibel)**.
-- **Batas jujur (roadmap):** `Base.metadata.create_all` (belum Alembic), single-worker dev, enkripsi at-rest & RBAC belum ada.
+- **Enrichment LLM (opsional, advisory):** `app/enrichment/` menambah kueri pencarian, vonis atas blok mirip-dump, dan ringkasan analis — **tidak pernah** mengubah skor/severity, **mati total** tanpa `ANTHROPIC_API_KEY`, dan **tidak pernah** melihat konten mentah.
+- **Batas jujur (roadmap):** single-worker dev, enkripsi at-rest menyeluruh & RBAC belum ada. **Alembic mengelola skema (4 migrasi, `alembic check` di CI).**
 - *Lampiran: Diagram Arsitektur Sistem (blok diagram pada bagian E proposal).*
 
 ---
@@ -158,18 +159,18 @@ collectors/*.collect() → RawIntel
 | Aspek | Tahap-1 | Tahap-2 (terverifikasi di repo) |
 |---|---|---|
 | Sumber OSINT aktif | 2 | **4 collector** |
-| Endpoint ber-auth | 0 | **5 (X-API-Key)** |
+| Endpoint ber-auth | 0 | **6 (X-API-Key)** |
 | Raw content via API | Ya | **Tidak (masked)** |
 | Webhook dispatch | Placeholder | **LIVE, dipanggil di pipeline** |
 | Redis dedup-cache | Klaim | **Nyata (set + TTL 7h) + /health** |
 | Audit-log | Klaim | **Live (fingerprint actor, non-reversibel)** |
-| Tes otomatis | (dilaporkan) | **102 lulus** |
+| Tes otomatis | (dilaporkan) | **317 lulus** |
 | Bundle JS terbesar | ~695 KB | **382 KB** |
 
-- **Breakdown 102 tes:** 63 patterns · 16 scorer · 14 API · 5 webhook · 4 audit. **CI GitHub Actions** jalan pada push/PR ke `backend/**` (Postgres 16 service).
+- **Breakdown 317 tes:** 194 patterns · 39 enrichment · 20 scorer · 18 API · 16 pipeline · 14 collectors · 11 webhook · 5 audit. **CI GitHub Actions** jalan pada push/PR ke `backend/**` (Postgres 16 service), mencakup `alembic upgrade head`, gerbang *drift* `alembic check`, evaluasi classifier terhadap korpus berlabel, dan pemeriksaan kebasian `demo-data.json`.
 - **Kejujuran sebagai integritas:** "NLP classifier" **dikoreksi** menjadi deteksi deterministik tervalidasi — dijadikan keunggulan explainability, bukan disembunyikan.
 - **Bisnis:** TAM/SAM/SOM eksplisit + perhitungan inline ditambahkan; rencana validasi pasar primer (wawancara/survei praktisi) disiapkan.
-- **Status saat ini:** **PROTOTYPE FUNGSIONAL menuju pilot** (belum pilot). Bukti tertaut: demo live + repo ber-CI + 102 tes lulus.
+- **Status saat ini:** **PROTOTYPE FUNGSIONAL menuju pilot** (belum pilot). Bukti tertaut: demo live + repo ber-CI + 317 tes lulus.
 
 ---
 
@@ -236,11 +237,11 @@ collectors/*.collect() → RawIntel
 
 | Fase | Periode (estimasi) | Fokus |
 |---|---|---|
-| Fase 1 — Prototype | Feb-Apr 2026 | **SELESAI** — pipeline 4-collector, dashboard, webhook, draft SEOJK, 102 tes |
+| Fase 1 — Prototype | Feb-Apr 2026 | **SELESAI** — pipeline 4-collector, dashboard, webhook, draft SEOJK, 317 tes |
 | Fase 2 — Penguatan | Apr-Jun 2026 | **Berjalan** — hardening, validasi pasar primer (wawancara/survei), advisor compliance |
 | Fase 3 — Pilot | Jun-Sep 2026 | **Pilot 2-3 lembaga** — uji efektivitas MTTD nyata pertama |
 
-- **Roadmap teknis (di luar MVP):** Alembic migration (saat ini `create_all`), deployment multi-worker, multi-tenant penuh, enkripsi at-rest, RBAC, ekspansi entitas & sumber.
+- **Roadmap teknis (di luar MVP):** deployment multi-worker, multi-tenant penuh, enkripsi at-rest menyeluruh, RBAC, ekspansi entitas & sumber. *(Alembic migration sudah SELESAI — 4 migrasi + gerbang `alembic check` di CI.)*
 - **Visi Tahun-2:** feed pengawasan **lintas-lembaga (Suptech, analog FS-ISAC)** — network-effect: tiap lembaga baru menambah nilai feed bagi seluruh ekosistem.
 - **The Ask:**
   - **Akses & endorsement** ke jalur anchor-regulator (OJK) dan asosiasi (PERBARINDO/AFPI) untuk 2-3 LoI / pilot.
@@ -255,9 +256,9 @@ collectors/*.collect() → RawIntel
 
 - **Founder:** Muhammad Rifqi Haikal (`rhaikal91@gmail.com` · `github.com/0xNoramiya`). Latar keamanan siber, blockchain, CTF (1-3 tahun) — relevan langsung dengan threat-intelligence & OSINT.
 - **Risiko diakui jujur:** tim solo = risiko bus-factor & kapasitas eksekusi.
-- **Mitigasi teknis:** kodebase **modular** (collectors / classifier / API terpisah) + **102 tes otomatis** + **CI GitHub Actions** → onboarding kontributor cepat, ketergantungan pada satu orang menurun.
+- **Mitigasi teknis:** kodebase **modular** (collectors / classifier / API terpisah) + **317 tes otomatis** + **CI GitHub Actions** → onboarding kontributor cepat, ketergantungan pada satu orang menurun.
 - **Mitigasi go-to-market:** rencana rekrut **1 backend/data engineer** + **1 advisor compliance (eks-OJK/PPATK)** yang sekaligus membuka pintu business development; jalur **asosiasi** menggantikan penjualan satuan; keterlibatan **mentor PIDI**.
-- **Penutup:** SHARK-Fin = infrastruktur publik-privat untuk memperpendek jendela deteksi kebocoran data keuangan Indonesia dari ratusan hari menuju mendekati real-time — bukti, bukan klaim: demo live + 102 tes + repo ber-CI.
+- **Penutup:** SHARK-Fin = infrastruktur publik-privat untuk memperpendek jendela deteksi kebocoran data keuangan Indonesia dari ratusan hari menuju mendekati real-time — bukti, bukan klaim: demo live + 317 tes + repo ber-CI.
 
 ---
 
@@ -268,7 +269,7 @@ collectors/*.collect() → RawIntel
 3. Diagram Arsitektur Sistem (tiga lapis + topologi 4 layanan).
 4. Tabel Verifikasi Statistik (setiap angka + sumber + tahun: Surfshark, BSSN/OJK, IBM, OJK fraud).
 5. `FIXES.md` + riwayat commit penajaman Tahap-2.
-6. Output 102 tes lulus (breakdown 63/16/14/5/4) + workflow CI.
+6. Output 317 tes lulus (breakdown 194/39/20/18/16/14/11/5) + workflow CI.
 7. Tabel komparasi kompetitor (CSIRTradar / Telkomsigma / ITSEC / global vs SHARK-Fin).
 8. Worksheet TAM/SAM/SOM (jumlah lembaga × harga tier, asumsi eksplisit).
 9. Contoh output draft SEOJK 29/2022 Bab IX siap-tinjau.

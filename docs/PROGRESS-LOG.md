@@ -9,7 +9,7 @@ Tim 418 — Muhammad Rifqi Haikal (solo developer)
 | Status saat ini | Prototype fungsional menuju pilot (belum pilot) |
 | Demo live | https://shark-fin-zeta.vercel.app/ |
 | Repositori | https://github.com/0xNoramiya/shark-fin |
-| Suite tes | 102 tes otomatis lulus (`102 passed in 3.57s`) |
+| Suite tes | 317 tes otomatis lulus (`317 passed`) |
 | Tanggal dokumen | 30 Mei 2026 |
 
 Dokumen ini adalah catatan teknis terperinci ("changelog") yang merinci setiap perbaikan yang dikerjakan sejak submission Tahap 1. Setiap butir disertai kondisi *sebelum* dan *sesudah*, bukti di repositori, dan dampaknya terhadap klaim proposal. Seluruh isi dasar pada fakta yang telah diverifikasi langsung di codebase dan pada layanan yang berjalan; setiap angka proyeksi/asumsi ditandai eksplisit sebagai "estimasi".
@@ -29,7 +29,7 @@ Fokus Tahap 2 adalah **mengubah klaim arsitektur Tahap 1 menjadi kapabilitas yan
 | 5 | Bugfix `env_ignore_empty` | Menghapus *crash* boot dengan `.env` default — kelayakan deploy/CI |
 | 6 | CI backend (GitHub Actions) | Klaim "teruji" menjadi dapat-diverifikasi otomatis tiap push/PR |
 | 7 | Demo seed (webhook + audit) | Demo live menampilkan jejak audit & subscriber webhook, bukan sekadar threat |
-| 8 | Suite tes 93 → 102 | Pembuktian kuantitatif penambahan cakupan (webhook + audit) |
+| 8 | Suite tes 93 → 317 | Pembuktian kuantitatif penambahan cakupan (webhook + audit + pipeline + collectors + enrichment) |
 
 Selain delapan butir di atas, dilakukan satu **koreksi kejujuran teknis** yang sudah berjalan sejak penajaman: istilah "NLP classifier" (Tahap 1) dikoreksi menjadi **deteksi deterministik tervalidasi (regex + validasi algoritmik)** — bukan ML. Koreksi ini bukan penambahan fitur, melainkan penyelarasan klaim dengan kode aktual (lihat Bagian 4).
 
@@ -40,7 +40,7 @@ Selain delapan butir di atas, dilakukan satu **koreksi kejujuran teknis** yang s
 Seluruh fakta pada dokumen ini diverifikasi dengan:
 
 1. **Menjalankan suite tes** di dalam container backend yang aktif terhadap PostgreSQL 16 nyata:
-   `pytest -q` → **`102 passed in 3.57s`**.
+   `pytest -q` → **`317 passed`**.
 2. **Memeriksa endpoint `/health` yang hidup**:
    `{"status":"ok","service":"shark-fin","dependencies":{"database":"ok","redis":"ok"}}`.
 3. **Inspeksi kode sumber** untuk setiap klaim wiring (scheduler, services, api, models, config) dan **riwayat commit** (`FIXES.md` + git log).
@@ -49,12 +49,17 @@ Breakdown tes (terverifikasi via hitung fungsi `def test_` per berkas):
 
 | Berkas | Jumlah tes | Cakupan |
 |---|---|---|
-| `tests/test_patterns.py` | 63 | Classifier: Luhn, validasi NIK, checksum NPWP, tabel BIN |
-| `tests/test_scorer.py` | 16 | Risk scorer 0–100, tier severity, multiplier |
-| `tests/test_api.py` | 14 | Endpoint API, auth (401 saat tanpa kunci) |
-| `tests/test_webhook.py` | 5 | CRUD subscriber, filter severity, skip inactive, no-subscribers=0 |
-| `tests/test_audit.py` | 4 | Pencatatan audit, auth wajib, fingerprint non-reversibel |
-| **Total** | **102** | — |
+| `tests/test_patterns.py` | 194 | Classifier: Luhn, validasi NIK, checksum NPWP, tabel BIN, redaksi |
+| `tests/test_enrichment.py` | 39 | Guard kueri, profil shape, adjudicator, brief, klien LLM |
+| `tests/test_scorer.py` | 20 | Risk scorer 0–100, tier severity, multiplier |
+| `tests/test_api.py` | 18 | Endpoint API, auth (401 saat tanpa kunci) |
+| `tests/test_pipeline.py` | 16 | Pipeline klasifikasi → skor → masking → persist |
+| `tests/test_collectors.py` | 14 | Collector & perilaku saat kredensial kosong |
+| `tests/test_webhook.py` | 11 | CRUD subscriber, filter severity, skip inactive, HMAC, enkripsi secret |
+| `tests/test_audit.py` | 5 | Pencatatan audit, auth wajib, fingerprint non-reversibel |
+| **Total** | **317** | — |
+
+Dari total tersebut, **267 tes tidak memerlukan basis data** (patterns + scorer + collectors + enrichment) dan **50 tes memerlukan PostgreSQL** (api + pipeline + webhook + audit).
 
 > Catatan teknis: tes API/webhook/audit menggunakan PostgreSQL nyata (bukan SQLite) dan httpx `ASGITransport`. Dispatch webhook di-*mock* dengan `httpx.AsyncClient` palsu sehingga tidak ada panggilan jaringan nyata saat tes.
 
@@ -69,12 +74,12 @@ Breakdown tes (terverifikasi via hitung fungsi `def test_` per berkas):
 **Sesudah.** `scheduler._process_intel` memanggil `services.webhook.dispatch_webhooks` setelah setiap threat dipersistensi. Karakteristik yang terverifikasi di kode (`backend/app/services/webhook.py`, `backend/app/scheduler.py`):
 
 - Filter per-subscriber berdasarkan `min_severity` melalui peta `_SEVERITY_ORDER` (LOW < MEDIUM < HIGH < CRITICAL).
-- Header `X-SHARK-Fin-Key` dikirim ke endpoint subscriber.
+- Header `X-SHARK-Fin-Timestamp` + `X-SHARK-Fin-Signature` (HMAC-SHA256 atas timestamp + body) dikirim ke endpoint subscriber; **secret tidak pernah dikirim** melalui jaringan.
 - Payload **hanya tersamar**: `content_preview` (sudah di-mask) + `entity_counts` per tipe — tidak ada konten mentah.
 - `httpx.AsyncClient(timeout=10.0)`.
 - Dibungkus `try/except` di scheduler sehingga kegagalan webhook **tidak pernah** menghentikan pipeline koleksi.
 
-**Bukti.** `tests/test_webhook.py` (5 tes): filter severity, skip subscriber non-aktif, dan kasus tanpa subscriber (mengembalikan 0).
+**Bukti.** `tests/test_webhook.py` (11 tes): filter severity, skip subscriber non-aktif, kasus tanpa subscriber (mengembalikan 0), penandatanganan HMAC, dan enkripsi *secret*.
 
 **Dampak pada klaim proposal.** Memperkuat Bagian D (Solution Approach), E4 (Creativity in Implementation — distribusi *webhook-native*), dan G6 (Adoption Readiness — integrasi SOC). Klaim berubah dari *direncanakan* menjadi *terimplementasi & teruji*.
 
@@ -100,7 +105,7 @@ Breakdown tes (terverifikasi via hitung fungsi `def test_` per berkas):
 | `webhook.register` | `api/alerts.py` (registrasi) | Dicatat |
 | `webhook.delete` | `api/alerts.py` (nonaktifkan) | Dicatat |
 
-**Bukti.** `tests/test_audit.py` (4 tes): pencatatan berhasil, endpoint memerlukan auth (401 tanpa kunci), dan fingerprint non-reversibel; registrasi/penghapusan webhook diverifikasi mencatat audit secara live.
+**Bukti.** `tests/test_audit.py` (5 tes): pencatatan berhasil, endpoint memerlukan auth (401 tanpa kunci), dan fingerprint non-reversibel; registrasi/penghapusan webhook diverifikasi mencatat audit secara live.
 
 **Dampak pada klaim proposal.** Mendukung E6 (Security & Compliance — traceability selaras SEOJK 29/2022 & POJK 11/2022) dan D3 (Impact Measurement — entri audit per insiden). Seluruh aksi tulis (status, ekspor laporan, registrasi/penghapusan webhook) kini tertelusur di audit-log runtime.
 
@@ -129,7 +134,7 @@ Breakdown tes (terverifikasi via hitung fungsi `def test_` per berkas):
 
 **Sesudah.** Dua lapis proteksi nyata dan terverifikasi:
 
-1. **`mask_sensitive()`** (`models/threat.py`) menyamarkan kartu kredit (simpan 4+4), NIK (simpan 6+2), serta nilai password/pin/secret menjadi `[TERSEMBUNYI]`, lalu memotong ke 200 karakter (membangun `content_preview`).
+1. **`mask_sensitive()`** (`models/threat.py`) kini **mendelegasikan ke `classifier.patterns.redact()`** — satu jalur redaksi bersama untuk *preview* tersimpan, jendela konteks tiap entitas, dan *payload* webhook. Cakupannya: kartu kredit (simpan 4+4), NIK (simpan 6+2), nilai berlabel password/pass/pin/sandi/secret/cvv/otp/api_key/token/auth → `[TERSEMBUNYI]`, ditambah **email**, **nomor telepon Indonesia**, **rekaman combolist posisional**, **baris dump kartu**, dan **kredensial di dalam URI**. Redaksi berjalan **sebelum** pemotongan 200 karakter (membangun `content_preview`).
 2. **Flag `STORE_RAW_CONTENT`** (`config.py`, default **`False`**; `.env.example=false`). Dalam mode hash-only, `scheduler._process_intel` menetapkan `stored_raw = preview` sehingga kolom `raw_content` tidak pernah menerima teks asli; teks penuh hanya dipakai *in-memory* untuk klasifikasi/dedup.
 
 Eksposur API: skema `ThreatResponse` **tidak** menyertakan `raw_content` — hanya `content_preview`, `detected_entities` (nilai sudah ter-mask, mis. `405290******0000`, `***`, `user=x pass=***`), dan `content_hash` (SHA-256). Aktor audit juga disimpan sebagai fingerprint SHA-256, bukan kunci.
@@ -144,7 +149,7 @@ Eksposur API: skema `ThreatResponse` **tidak** menyertakan `raw_content` — han
 
 **Sesudah.** `config.py` menetapkan `SettingsConfigDict(env_ignore_empty=True)` plus `field_validator` untuk `TELEGRAM_API_ID` dan `TELEGRAM_CHANNELS`, sehingga nilai kosong jatuh ke default alih-alih gagal parse.
 
-**Bukti.** Container boot dengan `.env` yang ter-commit; 102 tes memuat Settings tanpa error.
+**Bukti.** Container boot dengan `.env` yang ter-commit; 317 tes memuat Settings tanpa error.
 
 **Dampak pada klaim proposal.** Mendukung E5 (Data & Feasibility) dan E7 (MVP Readiness) — kelayakan menjalankan prototype dengan konfigurasi default (pilot ringan), tanpa harus mengisi seluruh kredensial.
 
@@ -157,10 +162,11 @@ Eksposur API: skema `ThreatResponse` **tidak** menyertakan `raw_content` — han
 **Sesudah.** `.github/workflows/backend-tests.yml`:
 
 - Menyalakan service `postgres:16-alpine` (user/db `siakfin`), Python 3.11, cache pip.
-- Menjalankan `pytest -v` pada `push`/`pull_request` yang menyentuh `backend/**` (dan pada `workflow_dispatch`).
+- Berjalan pada `push`/`pull_request` yang menyentuh `backend/**` dan `frontend/src/api/demo-data.json` (serta pada `workflow_dispatch`).
+- Tahapan: `alembic upgrade head` → `alembic check` (gerbang *drift* model/migrasi) → `pytest -v` → `python -m scripts.eval_classifier` terhadap korpus berlabel → pemeriksaan kebasian `frontend/src/api/demo-data.json`.
 - `TEST_DATABASE_URL` diarahkan ke `localhost:5432` di CI (default `postgres:5432` di Docker, dapat di-*override*).
 
-**Dampak pada klaim proposal.** Menjadikan klaim "102 tes lulus" **dapat diverifikasi otomatis** oleh panitia melalui status workflow — bukti integritas teknis (mendukung Bagian H Attachment butir CI).
+**Dampak pada klaim proposal.** Menjadikan klaim "317 tes lulus" **dapat diverifikasi otomatis** oleh panitia melalui status workflow — bukti integritas teknis (mendukung Bagian H Attachment butir CI).
 
 ---
 
@@ -170,7 +176,7 @@ Eksposur API: skema `ThreatResponse` **tidak** menyertakan `raw_content` — han
 
 **Sesudah.** `backend/scripts/seed_demo.py` menyemai:
 
-- **20 threat** dengan distribusi 3 CRITICAL / 5 HIGH / 8 MEDIUM / 4 LOW.
+- **16 threat** — seeder mendefinisikan 19 kandidat dan mempersistensi 16; 3 kandidat dibuang karena tidak mengandung entitas yang benar-benar terdeteksi. Distribusi yang dihasilkan: 5 CRITICAL / 2 HIGH / 2 MEDIUM / 7 LOW. Severity **dihitung oleh scorer**, bukan ditulis tangan, sehingga distribusi ini dapat berubah bila scorer berubah.
 - **2 subscriber webhook**: BRI SOC (`min_severity=HIGH`) dan AFTECH CSIRT (`min_severity=CRITICAL`).
 - **3 entri audit**: `threat.status_update`, `report.export`, dan `webhook.register`.
 
@@ -178,20 +184,24 @@ Eksposur API: skema `ThreatResponse` **tidak** menyertakan `raw_content` — han
 
 ---
 
-### Perbaikan 8 — Pertumbuhan suite tes: 93 → 102
+### Perbaikan 8 — Pertumbuhan suite tes: 93 → 317
 
 **Sebelum.** Laporan suite Tahap 1 sebanyak 93 tes.
 
-**Sesudah.** 102 tes, konsisten dengan penambahan dua berkas tes baru pada Tahap 2:
+**Sesudah.** 317 tes, konsisten dengan pendalaman berkas yang ada plus empat berkas tes baru:
 
 | Kelompok | Jumlah | Catatan |
 |---|---|---|
-| Inti (patterns 63 + scorer 16 + api 14) | 93 | Setara baseline Tahap 1 |
-| `test_webhook.py` | +5 | Baru (Perbaikan 1) |
-| `test_audit.py` | +4 | Baru (Perbaikan 2) |
-| **Total** | **102** | Selisih +9 |
+| Inti Tahap 1 (patterns + scorer + api) | 93 | Baseline Tahap 1 |
+| Pendalaman inti (patterns 63→194, scorer 16→20, api 14→18) | +139 | Redaksi, combolist, dump kartu, tier volume |
+| `test_webhook.py` | +11 | Baru (Perbaikan 1) — termasuk HMAC & enkripsi secret |
+| `test_audit.py` | +5 | Baru (Perbaikan 2) |
+| `test_pipeline.py` | +16 | Baru — pipeline klasifikasi → skor → persist |
+| `test_collectors.py` | +14 | Baru — collector & kredensial kosong |
+| `test_enrichment.py` | +39 | Baru — guard kueri, shape, adjudicator, brief |
+| **Total** | **317** | Selisih +224 |
 
-**Dampak pada klaim proposal.** Memberi bukti kuantitatif bahwa dua kapabilitas baru (webhook & audit) tidak sekadar ditambahkan tetapi juga **tercakup oleh tes** — mendukung E5/E7 dan Bagian H.
+**Dampak pada klaim proposal.** Memberi bukti kuantitatif bahwa kapabilitas baru (webhook, audit, pipeline, collectors, enrichment) tidak sekadar ditambahkan tetapi juga **tercakup oleh tes** — mendukung E5/E7 dan Bagian H.
 
 ---
 
@@ -211,12 +221,12 @@ Koreksi ini diposisikan sebagai **keunggulan untuk explainability/audit regulasi
 Agar tidak *overclaim* di luar realitas teknis, keterbatasan berikut diakui eksplisit. Masing-masing berada dalam *roadmap*, bukan diklaim selesai:
 
 1. **~~Registrasi webhook belum diaudit saat runtime~~ — SUDAH DIPERBAIKI.** `POST /alerts/webhook/register` dan `DELETE /alerts/webhook/{id}` (`api/alerts.py`) kini memanggil `record_audit` (`webhook.register` / `webhook.delete`), diverifikasi live. Seluruh aksi tulis kini tertelusur.
-2. **`api_key` subscriber webhook disimpan plaintext** di kolom `webhook_subscriptions.api_key` (mis. seed `demo-bri-soc-key`). Fingerprinting hanya melindungi `X-API-Key` platform, bukan kunci yang dipasok subscriber. Skema `WebhookResponse` *tidak* mengembalikan field ini (baik), tetapi penyimpanan tetap plaintext.
+2. **~~`api_key` subscriber webhook disimpan plaintext~~ — SUDAH DIPERBAIKI.** Kolom `api_key` tidak lagi ada. *Secret* penandatangan subscriber kini disimpan **terenkripsi Fernet** pada `webhook_subscriptions.secret_ciphertext` (`app/crypto.py`), tidak pernah dikembalikan oleh API, dan tidak pernah dikirim melalui jaringan — dispatch memakai HMAC-SHA256. Bila `WEBHOOK_SECRET_KEY` tidak diset, endpoint registrasi mengembalikan **503** alih-alih menyimpan nilai plaintext. Enkripsi at-rest menyeluruh untuk seluruh basis data tetap roadmap.
 3. **Auth statis.** `API_KEYS` adalah daftar dipisah-koma yang dibandingkan plaintext (`middleware/auth.py`, default `sharkfin-demo-key-2026`). Memadai untuk prototype; **belum** ada rate limiting, rotasi kunci, atau otorisasi per-scope.
-4. **Tanpa migrasi Alembic.** `init_db` memakai `Base.metadata.create_all` (meski `alembic` ada di requirements). Wajar untuk prototype, ditandai untuk produksi.
+4. **Skema tes vs skema migrasi.** Skema produksi kini dikelola **Alembic** (`alembic upgrade head` dijalankan dari entrypoint kontainer sebelum uvicorn; 4 migrasi). Namun **tes tetap membangun skemanya sendiri lewat `Base.metadata.create_all`** di `tests/conftest.py` demi kecepatan, sehingga model dan migrasi berpotensi menyimpang; CI menjalankan `alembic check` sebagai gerbang untuk menangkap penyimpangan itu.
 5. **Deployment single-worker.** Dockerfile menjalankan `uvicorn --reload` (dev, satu proses), sehingga manfaat skalabilitas horizontal lintas-worker via Redis bersifat **laten**, belum dieksekusi.
-6. **Collectors butuh kredensial.** Telegram/GitHub/Google Dork/Paste melakukan panggilan eksternal nyata namun memerlukan kredensial yang kosong di `.env.example`, sehingga dengan konfigurasi default collectors *early-return*. Data demo live berasal dari seed — konsisten dengan posisi "prototype + live demo".
-7. **`total_records_exposed_estimate`** pada `/stats/summary` adalah heuristik naif (`total_threats × 5`), bukan turunan dari hitungan entitas terdeteksi. Ditandai sebagai **estimasi**.
+6. **Sebagian collector butuh kredensial.** Telegram, GitHub, dan Google Dork memerlukan kredensial yang kosong di `.env.example`, sehingga dengan konfigurasi default ketiganya *early-return*. **Paste site tidak memerlukan kredensial apa pun** dan berjalan apa adanya. Data demo live tetap berasal dari seed — konsisten dengan posisi "prototype + live demo".
+7. **MTTD belum terukur pada data seed.** Field `total_records_exposed_estimate` **telah dihapus**; `/stats/summary` kini melaporkan `total_entities_detected` sebagai penjumlahan hitungan entitas riil dari scanner. MTTD dihitung **hanya atas baris yang memiliki `source_published_at` non-NULL**; pada data seed nilai itu tidak tersedia, sehingga MTTD tidak terukur dan baris tersebut dilaporkan terpisah sebagai `unmeasurable_threats`, bukan dianggap deteksi berdelay nol.
 8. **`raw_content` nullable=False.** Kolom selalu berisi minimal preview ter-mask; pada mode raw, *fallback* laporan intel `mask_sensitive(raw_content)[:200]` tetap menyamarkan — tidak ditemukan jalur kebocoran teks mentah via API.
 
 ---
@@ -231,7 +241,7 @@ Lampiran berlabel berikut dirujuk dari bagian proposal terkait dan dapat diakses
 | 2 | Repositori sumber + CI | https://github.com/0xNoramiya/shark-fin | H, E1, E5 |
 | 3 | Video demo | *(tautan dilampirkan saat tersedia — estimasi)* | H3 |
 | 4 | Workflow CI GitHub Actions | `.github/workflows/backend-tests.yml` | H3, E5 |
-| 5 | Bukti 102 tes lulus | Output `pytest` (breakdown 63/16/14/5/4) | H1, E5 |
+| 5 | Bukti 317 tes lulus | Output `pytest` (breakdown 194/39/20/18/16/14/11/5) | H1, E5 |
 | 6 | Log perbaikan Tahap 2 | `FIXES.md` + riwayat commit + dokumen ini (`docs/PROGRESS-LOG.md`) | H1 |
 | 7 | Diagram Arsitektur Sistem | Blok diagram pada Bagian E.System Architecture proposal | E1 |
 | 8 | Screenshot dashboard & landing | `docs/screenshots/dashboard.png`, `docs/screenshots/landing.png` | H3 |
@@ -247,4 +257,4 @@ Lampiran berlabel berikut dirujuk dari bagian proposal terkait dan dapat diakses
 
 ## 7. Status Akhir
 
-Seluruh perbaikan pada Bagian 3 telah **diverifikasi langsung** terhadap kode sumber dan layanan yang berjalan: suite tes mengembalikan `102 passed`, `/health` melaporkan `database: ok` dan `redis: ok`, serta wiring webhook/audit/dedup tampak persis pada berkas yang dirujuk. SHARK-Fin berstatus **prototype fungsional menuju pilot** — bukan pilot — dengan target uji efektivitas pertama pada pilot Jun–Sep 2026 (estimasi, sesuai roadmap Fase 3).
+Seluruh perbaikan pada Bagian 3 telah **diverifikasi langsung** terhadap kode sumber dan layanan yang berjalan: suite tes mengembalikan `317 passed`, `/health` melaporkan `database: ok` dan `redis: ok`, serta wiring webhook/audit/dedup tampak persis pada berkas yang dirujuk. SHARK-Fin berstatus **prototype fungsional menuju pilot** — bukan pilot — dengan target uji efektivitas pertama pada pilot Jun–Sep 2026 (estimasi, sesuai roadmap Fase 3).

@@ -3,19 +3,19 @@
 **Tim 418 · Digdaya x Hackathon 2026 / PIDI · Submission Tahap 2**
 **SHARK-Fin** (Source Hunting Alert and Risk Knowledge for Financial Intelligence) — Platform Intelijen Ancaman OSINT untuk Deteksi Dini Kebocoran Data Keuangan dan Otomasi Pelaporan SEOJK No. 29/SEOJK.03/2022.
 
-> **Catatan metodologi.** Dokumen ini melengkapi `docs/PROPOSAL-TAHAP-2.md` dengan pendalaman validasi pasar. Setiap angka pasar (ukuran pasar, harga, target adopsi) ditandai **(estimasi)** kecuali angka statistik publik yang diverifikasi terhadap sumber resmi/media yang tercantum di [Bagian 9 — Tabel Verifikasi Statistik](#9-tabel-verifikasi-statistik). Klaim teknis dibatasi pada apa yang benar-benar terimplementasi dan teruji (102 tes otomatis lulus); kapabilitas yang belum ada (mis. lintas-lembaga multi-tenant, deteksi efektivitas real-world) dinyatakan sebagai **roadmap**, bukan kapabilitas saat ini.
+> **Catatan metodologi.** Dokumen ini melengkapi `docs/PROPOSAL-TAHAP-2.md` dengan pendalaman validasi pasar. Setiap angka pasar (ukuran pasar, harga, target adopsi) ditandai **(estimasi)** kecuali angka statistik publik yang diverifikasi terhadap sumber resmi/media yang tercantum di [Bagian 9 — Tabel Verifikasi Statistik](#9-tabel-verifikasi-statistik). Klaim teknis dibatasi pada apa yang benar-benar terimplementasi dan teruji (317 tes otomatis lulus); kapabilitas yang belum ada (mis. lintas-lembaga multi-tenant, deteksi efektivitas real-world) dinyatakan sebagai **roadmap**, bukan kapabilitas saat ini.
 
 ---
 
 ## 1. Ringkasan Eksekutif Validasi Pasar
 
-SHARK-Fin menyasar celah pasar yang spesifik dan dapat diverifikasi: lembaga jasa keuangan (LJK) Indonesia belum memiliki kanal deteksi dini **terstruktur dan berbahasa Indonesia** atas kebocoran data nasabah di sumber publik (Telegram publik, Pastebin/Rentry, GitHub, hasil Google Dork), padahal kewajiban kepatuhan siber (notifikasi 24 jam SEOJK 29/2022) mengikat dan tren kebocoran nasional meningkat.
+SHARK-Fin menyasar celah pasar yang spesifik: **hipotesis kerja kami** adalah bahwa sebagian besar lembaga jasa keuangan (LJK) Indonesia belum memiliki kanal deteksi dini **terstruktur dan berbahasa Indonesia** atas kebocoran data nasabah di sumber publik (Telegram publik, Pastebin/Rentry, GitHub, hasil Google Dork), padahal kewajiban kepatuhan siber (notifikasi 24 jam SEOJK 29/2022) mengikat dan tren kebocoran nasional meningkat. Ini adalah **negatif universal atas ~1.500 lembaga yang belum kami survei**; karena itu ia diperlakukan sebagai hipotesis yang akan diuji di eksperimen **E1** ([Bagian 6](#6-evidence-of-demand--rencana-eksperimen-validasi)), bukan sebagai temuan terverifikasi.
 
-- **TAM (estimasi): ~Rp 350–550 miliar/tahun** — seluruh LJK terawasi OJK + e-wallet + regulator, bila semua berlangganan tier relevan.
-- **SAM (estimasi): ~Rp 70–100 miliar/tahun** — segmen realistis terjangkau dan wajib-patuh siber (bank KBMI 3–4/digital, BPR menengah-besar, fintech P2P berizin, 1 regulator anchor).
+- **TAM (estimasi): ~Rp 360 miliar/tahun** — seluruh LJK terawasi OJK + e-wallet + regulator, bila semua berlangganan tier relevan (angka ini adalah hasil penjumlahan tabel di Bagian 2.2).
+- **SAM (estimasi): ~Rp 70 miliar/tahun** — segmen realistis terjangkau dan wajib-patuh siber (bank KBMI 3–4/digital, BPR menengah-besar, fintech P2P berizin, 1 regulator anchor); penjumlahan tabel Bagian 2.3 menghasilkan ~Rp 69,4 miliar.
 - **SOM (estimasi): ~Rp 0,3–2,5 miliar/tahun** (12–24 bulan pertama pasca-pilot, target konservatif).
 - **Problem-market fit:** pasar bersifat **must-have karena dorongan regulasi**, bukan nice-to-have. UU PDP 27/2022 berlaku penuh Okt 2024 sementara Lembaga PDP belum operasional hingga awal 2026 — pengendali data harus melindungi diri sendiri.
-- **Bukti permintaan saat ini:** dorongan regulasi struktural + statistik otoritas terverifikasi + validasi komersial kompetitor (peluncuran CSIRTradar, Okt 2025). **Bukti primer (wawancara/survei/LoI) masih dalam tahap eksekusi** dan belum menghasilkan hasil yang ditandatangani — rencana eksperimen validasi dijabarkan di [Bagian 6](#6-rencana-eksperimen-validasi-wawancara-survei-pilot).
+- **Bukti permintaan saat ini:** dorongan regulasi struktural + statistik otoritas terverifikasi + validasi komersial kompetitor (peluncuran CSIRTradar, Okt 2025). **Bukti primer (wawancara/survei/LoI) belum dimulai. Yang ada baru instrumen tertulis (`docs/VALIDATION-INSTRUMENTS.md`) yang siap dijalankan.** — rencana eksperimen validasi dijabarkan di [Bagian 6](#6-rencana-eksperimen-validasi-wawancara-survei-pilot).
 
 ---
 
@@ -47,7 +47,7 @@ SHARK-Fin menyasar celah pasar yang spesifik dan dapat diverifikasi: lembaga jas
 
 ### 2.2 TAM — Total Addressable Market
 
-**Estimasi ~Rp 350–550 miliar/tahun.** Skenario teoretis di mana seluruh LJK terawasi OJK + regulator berlangganan tier yang relevan.
+**Estimasi ~Rp 360 miliar/tahun.** Skenario teoretis di mana seluruh LJK terawasi OJK + regulator berlangganan tier yang relevan.
 
 | Komponen | Jumlah | Harga estimasi/tahun | Subtotal (estimasi) |
 |---|---|---|---|
@@ -56,44 +56,44 @@ SHARK-Fin menyasar celah pasar yang spesifik dan dapat diverifikasi: lembaga jas
 | Fintech P2P berizin | 97 | Rp 200 juta | ~Rp 19 miliar |
 | Penerbit e-wallet | 50 | Rp 300 juta | ~Rp 15 miliar |
 | Regulator (kontrak besar) | 4 | — | ~Rp 100 miliar |
-| **Subtotal subset terverifikasi** | | | **~Rp 360 miliar** |
+| **Subtotal subset terverifikasi** (estimasi, denominator lembaga terverifikasi × harga hipotetis) | | | **~Rp 360 miliar** |
 
-Bila ditambah seluruh sektor IKNB lain (asuransi, multifinance, sekuritas, dana pensiun) yang juga wajib-patuh POJK 12/2024 anti-fraud, TAM teoretis dapat melampaui **Rp 600 miliar/tahun (estimasi)**. Angka headline TAM dipertahankan konservatif pada rentang Rp 350–550 miliar/tahun.
+Jumlah lembaga pada tabel di atas terverifikasi (lihat Bagian 9); nilai rupiahnya **tidak** — ia adalah hasil perkalian denominator terverifikasi dengan harga tier yang masih hipotetis dan belum diuji pasar. Sektor IKNB lain (asuransi, multifinance, sekuritas, dana pensiun) **sengaja tidak kami hitung** karena denominatornya belum kami verifikasi. Angka headline TAM karena itu dipertahankan pada ~Rp 360 miliar/tahun, sesuai aritmetika tabel di atas.
 
 ### 2.3 SAM — Serviceable Addressable Market
 
-**Estimasi ~Rp 70–100 miliar/tahun.** Segmen yang realistis terjangkau secara harga **dan** terikat kewajiban kepatuhan siber (POJK 11/2022, SEOJK 29/2022, POJK 12/2024).
+**Estimasi ~Rp 70 miliar/tahun.** Segmen yang realistis terjangkau secara harga **dan** terikat kewajiban kepatuhan siber (POJK 11/2022, SEOJK 29/2022, POJK 12/2024).
 
 | Komponen | Jumlah disaring | Harga estimasi | Subtotal (estimasi) |
 |---|---|---|---|
 | Bank KBMI 3–4 + bank digital (Tier-2) | ~45 | Rp 50 juta/bln × 12 | ~Rp 27 miliar |
 | BPR menengah-besar + fintech P2P beranggaran TI (Tier-3) | ~350 (dari ~1.450 BPR+fintech) | Rp 10 juta/bln × 12 | ~Rp 42 miliar |
 | Regulator anchor | 1 | ~Rp 0,4 miliar | ~Rp 0,4 miliar |
-| **Total SAM (estimasi)** | | | **~Rp 70 miliar** (rentang 70–100) |
+| **Total SAM (estimasi)** | | | **~Rp 69,4 miliar** (dibulatkan ~Rp 70 miliar) |
 
 **Filter SAM yang dinyatakan eksplisit:** dari ~1.369 BPR, hanya ~300–400 yang diasumsikan punya kanal digital aktif dan anggaran TI memadai untuk Tier-3; sisanya (BPR kecil/non-digital, sebagian dalam proses konsolidasi/pencabutan izin) belum menjadi pasar terlayani realistis dalam horizon 1–2 tahun.
 
 ### 2.4 SOM — Serviceable Obtainable Market
 
-**Estimasi ~Rp 0,3–2,5 miliar/tahun** dalam 12–24 bulan pertama pasca-pilot (selaras roadmap Fase 3, Jun–Sep 2026).
+**Estimasi ~Rp 0,3–2,5 miliar/tahun** dalam 12–24 bulan pertama pasca-pilot (selaras roadmap Fase 3: pilot 3 bulan (estimasi), dijalankan setelah Fase 1–3 selesai — belum dimulai).
 
 | Skenario | Komposisi klien | Pendapatan tahunan (estimasi) |
 |---|---|---|
 | Konservatif (Tahun-1) | 1 anchor/pilot regulator + 2–3 Tier-3 berbayar | ~Rp 0,3–0,6 miliar |
 | Optimis (Tahun-2) | 2 Tier-2 + 8 Tier-3 | ~Rp 2–2,5 miliar |
 
-**Break-even (estimasi): 8 klien Tier-3 ATAU 2 klien Tier-2.** SOM dipasang konservatif untuk 12–24 bulan pertama pasca-pilot; pertumbuhan menuju SAM didorong oleh penambahan tim, kanal distribusi asosiasi, dan jalur anchor-regulator.
+**Titik impas kas (estimasi): 1–2 klien Tier-3** terhadap biaya tetap non-gaji (estimasi Rp 5–13 juta/bulan). Angka **8 klien Tier-3 atau 2 klien Tier-2 bukan titik impas, melainkan ambang keberlanjutan** — tingkat pendapatan yang menutup biaya infrastruktur plus satu gaji engineer dan satu advisor kepatuhan (lihat `docs/BUSINESS-MODEL-CANVAS.md` Bagian 4.2). SOM dipasang konservatif untuk 12–24 bulan pertama pasca-pilot; pertumbuhan menuju SAM didorong oleh penambahan tim, kanal distribusi asosiasi, dan jalur anchor-regulator.
 
 ```
-TAM  ~Rp 350–550 M/th   seluruh LJK + e-wallet + regulator
-   └─ SAM  ~Rp 70–100 M/th   LJK wajib-patuh & terjangkau tier
+TAM  ~Rp 360 M/th   seluruh LJK + e-wallet + regulator
+   └─ SAM  ~Rp 70 M/th   LJK wajib-patuh & terjangkau tier
         └─ SOM  ~Rp 0,3–2,5 M/th   yang realistis ditangani tim solo (12–24 bln)
 ```
 
 ### 2.5 Sensitivitas & keterbatasan asumsi
 
 - **Asumsi harga belum tervalidasi pasar.** Kesediaan-bayar Tier-3 (Rp 5–15 juta/bln) untuk BPR adalah hipotesis yang harus diuji lewat wawancara/survei (Bagian 6). Jika WTP riil di bawah Rp 5 juta, denominator SAM/SOM perlu dikoreksi turun.
-- **Denominator BPR menyusut.** OJK menargetkan konsolidasi BPR ke ~1.000 lembaga sehat; tren ini mengecilkan jumlah lembaga tetapi memperbesar proporsi yang beranggaran TI memadai (kualitas naik).
+- **Denominator BPR menyusut.** Konsolidasi BPR sedang berjalan (pencabutan izin terverifikasi, lihat Bagian 9), namun **arah dan besarannya belum kami verifikasi ke sumber resmi**; tren ini mengecilkan jumlah lembaga tetapi memperbesar proporsi yang beranggaran TI memadai (kualitas naik).
 - **Angka e-wallet & sebagian IKNB bersifat estimasi** tanpa sumber tunggal yang otoritatif; disajikan sebagai pelengkap, bukan basis SOM.
 
 ---
@@ -116,7 +116,9 @@ Tiga segmen dengan kebutuhan, ukuran, dan jalur akuisisi yang berbeda.
 
 ### 4.1 Tabel komparasi
 
-Legenda: ✔ ada · ✘ tidak ada · ◐ sebagian/terbatas.
+Legenda: ✔ ada · ✘ tidak ditemukan klaimnya di materi publik · ◐ sebagian/terbatas · ? tidak diketahui / tidak dipublikasikan.
+
+> **Catatan metode.** Tabel disusun dari materi pemasaran dan dokumentasi publik per Okt 2025. Sel ✘ berarti tidak ditemukan klaim tersebut di materi publik, bukan hasil uji produk. Sebagian besar kompetitor adalah produk komersial tertutup sehingga kapabilitas internalnya tidak dapat kami verifikasi langsung.
 
 | Pemain | Kategori | Sumber OSINT publik ID (Telegram/Paste/GitHub/Dork) | Classifier tervalidasi Indonesia (NIK/NPWP/Luhn-BIN) | Output kepatuhan SEOJK 29/2022 | Sasaran BPR/fintech kecil | Harga |
 |---|---|---|---|---|---|---|
@@ -132,7 +134,7 @@ Legenda: ✔ ada · ✘ tidak ada · ◐ sebagian/terbatas.
 ### 4.2 Analisis posisi
 
 - **Kompetitor terdekat & terbaru: CSIRTradar (PT Prosperita, diluncurkan 9 Okt 2025).** Keberadaannya **memvalidasi pasar leak-monitoring lokal** sekaligus mendefinisikan diferensiasi SHARK-Fin: CSIRTradar berfokus dark web/forum tertutup (Tor) dengan deteksi kredensial generik, sedangkan SHARK-Fin memantau **sumber publik OSINT** dengan **classifier tervalidasi spesifik Indonesia** dan **output kepatuhan OJK**. Keduanya komplementer, bukan substitusi penuh.
-- **Pemain enterprise lokal (Telkomsigma, ITSEC Asia)** berorientasi integrasi berat & harga tinggi — tidak terjangkau ~1.369 BPR dan fintech kecil. Ini adalah **segmen kosong** (white space) yang dibidik Tier-3.
+- **Pemain enterprise lokal (Telkomsigma, ITSEC Asia)** berorientasi integrasi berat & harga tinggi — tidak terjangkau ~1.369 BPR dan fintech kecil. **Hipotesis** kami: ini adalah segmen kosong (white space) yang dapat dibidik Tier-3 — hipotesis ini diuji di eksperimen **E2** (Bagian 6.2), bukan temuan yang sudah terbukti.
 - **Pemain global (Recorded Future, Group-IB, Cyble, KELA, CloudSEK, Flashpoint)** kuat secara teknologi tetapi tidak memahami format identitas/keuangan Indonesia (NIK/NPWP/BIN bank nasional), tidak menghasilkan draft notifikasi SEOJK, dan tidak menyasar pasar domestik kecil.
 - **Gap struktural pasar:** Indonesia **belum memiliki padanan FS-ISAC** (financial-sector ISAC AS) — wadah intelijen-bersama lintas-lembaga sektor keuangan. SHARK-Fin memposisikan model lintas-lembaga sebagai visi roadmap Tahun-2 (saat ini single-tenant), menutup celah kelembagaan ini.
 
@@ -140,8 +142,8 @@ Legenda: ✔ ada · ✘ tidak ada · ◐ sebagian/terbatas.
 
 Diferensiasi SHARK-Fin bertumpu pada apa yang **benar-benar dikodekan dan teruji**, bukan klaim ML:
 
-1. **Classifier Indonesia-native deterministik** — urutan validasi (Luhn untuk kartu, lalu decode tanggal+kode provinsi untuk NIK) menghindari salah-klasifikasi NIK 16-digit vs kartu 16-digit; checksum NPWP weighted mod-10; pencocokan 10 tabel BIN bank nasional (`INDONESIAN_BINS`); 8 tipe entitas dengan confidence per-entitas. **Terverifikasi: 63 tes lulus** di `test_patterns.py`.
-2. **Jembatan deteksi → kewajiban regulasi** — satu-satunya yang menghasilkan draft SEOJK 29/2022 siap-tinjau + audit-log immutable. Tidak dimiliki kompetitor mana pun.
+1. **Classifier Indonesia-native deterministik** — urutan validasi (Luhn untuk kartu, lalu decode tanggal+kode provinsi untuk NIK) menghindari salah-klasifikasi NIK 16-digit vs kartu 16-digit; checksum NPWP weighted mod-10; pencocokan 10 tabel BIN bank nasional (`INDONESIAN_BINS`); 8 tipe entitas dengan confidence per-entitas. **Terverifikasi: 194 tes lulus** di `test_patterns.py`.
+2. **Jembatan deteksi → kewajiban regulasi** — menghasilkan draft SEOJK 29/2022 siap-tinjau + audit-log immutable. Kami tidak menemukan kompetitor yang menawarkan ini dalam penelusuran materi publik per Okt 2025.
 3. **Determinisme yang explainable & auditable** — setiap temuan dapat dijelaskan dan diaudit (kritis untuk konteks regulator), tanpa biaya GPU/ML.
 
 ---
@@ -152,11 +154,11 @@ Diferensiasi SHARK-Fin bertumpu pada apa yang **benar-benar dikodekan dan teruji
 
 | Dimensi | Bukti terverifikasi |
 |---|---|
-| **Skala paparan nasional** | Indonesia peringkat ke-8 dunia jumlah akun bocor 2020–2024 (Surfshark). BSSN: 7 juta akun terverifikasi di dark web dari 450+ instansi (Sep 2024, diungkap OJK Nov 2024); 56,1 juta indikator paparan dari 461 instansi sepanjang 2024 (laporan BSSN via Prosperita, Okt 2025; 3,58% sektor keuangan). |
+| **Skala paparan nasional** | Indonesia peringkat ke-8 dunia jumlah akun bocor 2020–2024 (Surfshark). BSSN: 7 juta akun terverifikasi di dark web dari 450+ instansi (Sep 2024, diungkap OJK Nov 2024); dan 56,1 juta indikator paparan dari 461 instansi sepanjang 2024 (laporan BSSN via Prosperita, Okt 2025; 3,58% sektor keuangan). **Basis hitung keduanya berbeda dan tidak boleh dijumlahkan atau dipertukarkan.** |
 | **Pola "ditemukan eksternal lebih dulu"** | BRI Life ~2 juta nasabah + 463.000 dokumen (2021, diungkap @UnderTheBreach); BPJS Kesehatan 279 juta (2021, RaidForums); 34,9 juta data paspor & 337 juta data Dukcapil (2023, diungkap Teguh Aprianto). Lembaga/regulator kalah cepat dari peneliti eksternal — persis masalah yang dipecahkan SHARK-Fin. |
 | **Window deteksi vs kewajiban lapor** | Rata-rata waktu identifikasi breach: ~204 hari global (IBM 2023) / ~168 hari sektor keuangan (IBM 2024). Berbenturan langsung dengan kewajiban notifikasi awal 24 jam (SEOJK 29/2022) dan 3×24 jam (UU PDP 27/2022). |
 | **Volume fraud nyata** | OJK menerima 2.688 pengaduan external fraud sepanjang 2024 (account takeover, phishing, smishing). |
-| **Biaya konsekuensi** | Rata-rata kerugian breach sektor keuangan USD 5,9 juta (IBM 2023; acuan rujukan, bukan jaminan). |
+| **Biaya konsekuensi** | Rata-rata kerugian breach sektor keuangan USD 5,9 juta (IBM 2023). **Ini rujukan skala global untuk konteks, bukan nilai yang diklaim dapat dicegah SHARK-Fin.** |
 
 ### 5.2 Urgensi: mengapa ini "must-have", bukan "nice-to-have"
 
@@ -168,14 +170,16 @@ Pasar ini bersifat **must-have karena dipaksa regulasi**:
 - **POJK 12/2024** mewajibkan strategi anti-fraud bagi **SELURUH LJK** (bukan hanya bank) — efektif 31 Okt 2024, memperluas basis pelanggan wajib-patuh.
 - **Peraturan BSSN 1 & 2/2024** mengatur respons/krisis (pasca-insiden); tidak ada mandat pemantauan **proaktif pra-eksploitasi** — celah yang diisi SHARK-Fin di sisi hulu.
 
-**Konsekuensi bila masalah tidak diselesaikan:** gagal lapor 24 jam (pelanggaran SEOJK 29/2022 → sanksi & reputasi), kerugian rujukan USD 5,9 juta/breach, erosi kepercayaan publik, dan risiko sistemik di sektor yang melayani puluhan juta pengguna mobile/internet banking dan e-wallet.
+**Konsekuensi bila masalah tidak diselesaikan:** gagal lapor 24 jam (pelanggaran SEOJK 29/2022 → sanksi & reputasi), erosi kepercayaan publik, dan risiko sistemik di sektor yang melayani puluhan juta pengguna mobile/internet banking dan e-wallet.
+
+> **Batas klaim.** Angka IBM USD 5,9 juta/breach dipakai **hanya sebagai rujukan skala global** untuk menggambarkan besaran risiko sektor. SHARK-Fin **tidak** mengklaim mencegah kerugian sebesar itu; yang ditargetkan produk adalah **memperpendek dwell-time** antara paparan data di sumber publik dan respons lembaga — bukan mencegah breach.
 
 ### 5.3 Kecocokan solusi → masalah
 
 | Masalah terukur | Fitur SHARK-Fin (terimplementasi) | Outcome (target/estimasi) |
 |---|---|---|
 | Deteksi terlambat ~168–204 hari | Collection poll 5–60 mnt (4 sumber publik) + Intelligence + dispatch | Window deteksi → mendekati real-time (target <24 jam) |
-| False positive membanjiri analis | Classifier deterministik (Luhn, NPWP mod-10, validasi NIK, 10 BIN) + risk scorer 0–100 | Triase terprioritaskan; false-positive rendah pada entitas ber-checksum |
+| False positive membanjiri analis | Classifier deterministik (Luhn, NPWP mod-10, validasi NIK, 10 BIN) + risk scorer 0–100 | Triase terprioritaskan. **Presisi lapangan belum diukur** — korpus internal hanya mengukur konsistensi-diri classifier terhadap kasus berlabel buatan sendiri, bukan tingkat false-positive pada data nyata |
 | Gagal lapor 24 jam | Draft SEOJK 29/2022 siap-tinjau + audit-log immutable | Kepatuhan terbukti & tertelusur |
 | Data sensitif bocor saat ditangani | mask_sensitive() dua-lapis + STORE_RAW_CONTENT hash-only + dedup SHA-256 | Tidak ada raw data via API (selaras minimisasi data UU PDP) |
 
@@ -191,7 +195,7 @@ Disajikan sebagai **funnel bukti** dari yang terkuat-terverifikasi ke yang masih
 2. **Sinyal pasar makro (terverifikasi).** 2.688 pengaduan external fraud OJK (2024); 56,1 juta indikator paparan dari 461 instansi (BSSN 2024); rujukan kerugian USD 5,9 juta/breach (IBM 2023). Untuk satu BPR, eksposur sanksi UU PDP (hingga 2% pendapatan tahunan) + biaya notifikasi/remediasi menjadikan langganan Tier-3 (estimasi Rp 8 juta/bln) proporsional terhadap risiko.
 3. **Validasi komersial kompetitor (terverifikasi).** Peluncuran CSIRTradar (Prosperita, Okt 2025) membuktikan pasar leak-monitoring lokal sedang tumbuh dan tervalidasi komersial. SHARK-Fin berdiferensiasi via OSINT publik + classifier Indonesia + output OJK.
 4. **Analog pasar (terverifikasi sebagai gap).** Belum ada padanan FS-ISAC sektor keuangan Indonesia — gap kelembagaan nyata yang dibidik visi lintas-lembaga.
-5. **Bukti primer (RENCANA, sedang dijalankan, belum ada hasil ditandatangani).** Wawancara, survei, dan Letter of Intent pilot — dijabarkan di 6.2.
+5. **Bukti primer (RENCANA, belum dimulai). Instrumennya sudah tersusun; eksekusinya belum berjalan.** Wawancara, survei, dan Letter of Intent pilot — instrumen tertulis ada di `docs/VALIDATION-INSTRUMENTS.md`, rencana eksekusi dijabarkan di 6.2.
 
 > **Pernyataan jujur.** Pada saat submission ini, **belum ada wawancara/survei selesai dengan hasil yang dapat dikutip, dan belum ada LoI yang ditandatangani.** Klaim demand saat ini bertumpu pada demand struktural + statistik otoritas + validasi kompetitor, bukan pada riset primer yang sudah terkumpul. Rencana di bawah adalah komitmen eksekusi, bukan hasil.
 
@@ -206,7 +210,7 @@ Dirancang realistis untuk kapasitas tim solo, diprioritaskan menurut nilai pembu
 | E3 | **Survei kuantitatif** via asosiasi | 30–50 respons (AFPI ~96–97 fintech; PERBARINDO BPR; ASPI sistem pembayaran) | Kuantifikasi willingness-to-pay & kanal ancaman yang dirasakan | ≥30 respons valid; distribusi WTP terukur | Worksheet WTP + prioritisasi kanal ancaman |
 | E4 | **Letter of Intent / komitmen pilot** | 2–3 lembaga (selaras Fase 3) | Apakah ada lembaga bersedia menjadi pilot? | ≥2 LoI atau percakapan pilot serius | LoI/komitmen (bukti demand terkuat) |
 | E5 | **Eksplorasi hibah/anchor** | OJK/PIDI/BI | Minat anchor regulator/akselerator | 1 jalur hibah/anchor teridentifikasi | Bukti minat anchor + runway bootstrap |
-| E6 | **Telemetri demo publik** | Trafik demo live | Apakah ada minat organik? | Sesi & uji fitur terukur | Sinyal funnel akuisisi |
+| E6 | **Telemetri demo publik (belum terpasang)** | Trafik demo live | Apakah ada minat organik? | Sesi & uji fitur terukur — **belum ada kode analitik apa pun di `frontend/`**, sehingga metrik ini belum dapat dikumpulkan | Sinyal funnel akuisisi |
 
 **Urutan eksekusi:** E1–E3 (kuantifikasi kebutuhan & WTP) → E4 (konversi minat menjadi komitmen pilot) → E5–E6 (paralel). Hasil kuantitatif (jumlah responden, % WTP, kutipan anonim, LoI) akan dilampirkan ke proposal saat tersedia, menggantikan asumsi demand dengan bukti primer.
 
@@ -221,21 +225,22 @@ Dirancang realistis untuk kapasitas tim solo, diprioritaskan menurut nilai pembu
 | **Integrasi webhook-native** | `dispatch_webhooks` live (filter min_severity, header X-SHARK-Fin-Key, timeout 10s) | Integrasi ke SOC/SIEM eksisting tanpa perombakan alur (onboarding <1 hari, estimasi) |
 | **Deployment Docker-compose** | 4-service, satu perintah | Pilot ringan, mudah dijalankan |
 | **Mode degraded tanpa Redis** | Redis opsional, graceful no-op; Postgres tetap authoritative | Pilot tidak butuh infra penuh |
-| **Demo publik live + seed** | shark-fin-zeta.vercel.app, seed 20 threat | Funnel akuisisi & bukti fungsional |
+| **Demo publik live + seed** | shark-fin-zeta.vercel.app, seed 16 threat, dihasilkan oleh pipeline produksi dari 19 kandidat sintetis (3 dibuang karena tidak memuat entitas terdeteksi) | Funnel akuisisi & bukti fungsional |
 | **API terdokumentasi** | OpenAPI `/docs`, 10 rute terverifikasi | Evaluasi teknis cepat oleh calon klien |
-| **Bukti kelayakan** | 102 tes otomatis lulus + CI GitHub Actions | Mengurangi keraguan teknis & bus-factor |
+| **Pengayaan LLM opsional** | Lapisan *enrichment* LLM bersifat advisory, **mati secara default**, dan tidak pernah memengaruhi skor risiko (biaya API variabel bila diaktifkan) | Nilai tambah opsional; **belum tervalidasi** dan bukan basis klaim akurasi |
+| **Bukti kelayakan** | 317 tes otomatis lulus + CI GitHub Actions | Mengurangi keraguan teknis & bus-factor |
 
 ### 7.2 Hambatan adopsi & mitigasi
 
 | Hambatan | Tingkat | Mitigasi |
 |---|---|---|
 | **Siklus pengadaan LJK/regulator lambat** | Tinggi | Jalur asosiasi (akuisisi massal), pilot gratis, eksplorasi hibah OJK/PIDI; pendapatan Tahun-1 tidak digantungkan pada anchor regulator |
-| **Kepercayaan ke vendor solo (bus-factor)** | Tinggi | Transparansi open (repo + CI publik), 102 tes, rencana advisor compliance (eks-OJK/PPATK) + rekrut engineer; modularitas codebase |
+| **Kepercayaan ke vendor solo (bus-factor)** | Tinggi | Transparansi open (repo + CI publik), 317 tes, rencana advisor compliance (eks-OJK/PPATK) + rekrut engineer; modularitas codebase |
 | **Kekhawatiran "platform jadi penampung data bocor"** | Tinggi | Data-minimisation by design: hash-only mode, masking dua-lapis, raw_content tidak pernah diekspos via API; audit-log; selaras UU PDP Pasal 16 |
 | **Anggaran TI BPR/fintech kecil terbatas** | Sedang | Tier-3 terjangkau (estimasi Rp 5–15 jt/bln); marjin tinggi karena tanpa biaya GPU/ML memungkinkan harga rendah |
 | **Sudah punya vendor enterprise (LJK besar)** | Sedang | Posisikan sebagai pelengkap (OSINT publik + output OJK) yang tidak ditawarkan DRP enterprise; integrasi webhook ke SOC eksisting |
-| **Keamanan produksi belum matang** | Sedang | Diakui jujur: API_KEYS statis tanpa rotasi/rate-limit, tanpa enkripsi at-rest, tanpa Alembic (pakai create_all), api_key webhook pelanggan masih plaintext — semua masuk backlog produksi, bukan diklaim selesai |
-| **Efektivitas real-world belum terukur** | Sedang | Demo memakai seed; pilot Jun–Sep 2026 (estimasi) adalah uji efektivitas pertama — dinyatakan eksplisit, tidak diklaim sebagai hasil produksi |
+| **Keamanan produksi belum matang** | Sedang | Diakui jujur. Sudah selesai: skema dikelola **Alembic** (4 migrasi, `alembic check` di CI) dan *signing secret* webhook pelanggan **terenkripsi Fernet** di kolom `secret_ciphertext`. Celah yang masih terbuka: belum ada enkripsi at-rest penuh pada basis data, belum ada rotasi kunci, dan belum ada rate limiting — semua masuk backlog produksi, bukan diklaim selesai |
+| **Efektivitas real-world belum terukur** | Sedang | Demo memakai seed; pilot 3 bulan (estimasi), dijalankan setelah Fase 1–3 selesai — belum dimulai, dan menjadi uji efektivitas pertama. Dinyatakan eksplisit, tidak diklaim sebagai hasil produksi |
 
 ### 7.3 Batas kejujuran (anti-overclaim)
 
@@ -243,14 +248,14 @@ Agar validasi pasar tidak melebihi realitas teknis:
 
 - **Bukan ML/NLP** — deteksi adalah regex + validasi algoritmik deterministik. Ini dibingkai sebagai keunggulan (explainable, auditable, murah), bukan disembunyikan.
 - **Lintas-lembaga (ala FS-ISAC) adalah roadmap Tahun-2**, bukan kapabilitas saat ini (sistem single-tenant).
-- **Collectors live butuh kredensial** yang kosong di `.env.example`; dengan konfigurasi default, scheduler berjalan namun collector early-return — data demo berasal dari seed. Konsisten dengan positioning "prototype fungsional + demo", bukan "produksi".
+- **Collectors live butuh kredensial** yang kosong di `.env.example`; dengan konfigurasi default, scheduler berjalan namun collector early-return — data demo berasal dari seed (16 threat, dihasilkan oleh pipeline produksi dari 19 kandidat sintetis; 3 dibuang karena tidak memuat entitas terdeteksi). Konsisten dengan positioning "prototype fungsional + demo", bukan "produksi".
 - **Klaim deteksi <1 jam/<24 jam adalah target**, bukan benchmark produksi terukur.
 
 ---
 
 ## 8. Kesimpulan Validasi Pasar
 
-SHARK-Fin menyasar pasar yang **terdefinisi, terverifikasi, dan didorong regulasi** dengan white space yang nyata (BPR/fintech kecil yang diabaikan vendor enterprise, dan absennya padanan FS-ISAC Indonesia). Ukuran pasar TAM ~Rp 350–550 miliar/tahun dan SAM ~Rp 70–100 miliar/tahun (estimasi, metode bottom-up dengan denominator OJK/BI terverifikasi) cukup besar untuk menopang bisnis, sementara SOM ~Rp 0,3–2,5 miliar/tahun (estimasi) realistis untuk 12–24 bulan pertama pasca-pilot. Problem-market fit kuat karena kepatuhan siber bersifat wajib. Kesenjangan utama yang diakui jujur adalah **bukti primer (wawancara/survei/LoI) yang masih dalam tahap eksekusi**; rencana eksperimen di Bagian 6 adalah jalur konkret untuk menggantikan asumsi demand dengan bukti terkumpul.
+SHARK-Fin menyasar pasar yang **terdefinisi dan didorong regulasi, dengan denominator lembaga terverifikasi tetapi permintaan aktual yang belum diuji secara primer**, serta hipotesis white space (BPR/fintech kecil yang diabaikan vendor enterprise, dan absennya padanan FS-ISAC Indonesia). Ukuran pasar TAM ~Rp 360 miliar/tahun dan SAM ~Rp 70 miliar/tahun (estimasi, metode bottom-up dengan denominator OJK/BI terverifikasi dan harga tier hipotetis) cukup besar untuk menopang bisnis, sementara SOM ~Rp 0,3–2,5 miliar/tahun (estimasi) realistis untuk 12–24 bulan pertama pasca-pilot. Problem-market fit kuat karena kepatuhan siber bersifat wajib. Kesenjangan utama yang diakui jujur adalah **bukti primer (wawancara/survei/LoI) yang belum dikerjakan sama sekali; instrumennya siap, eksekusinya belum**; rencana eksperimen di Bagian 6 adalah jalur konkret untuk menggantikan asumsi demand dengan bukti terkumpul.
 
 ---
 

@@ -73,9 +73,10 @@ SHARK-Fin adalah aplikasi *monorepo* dengan empat layanan yang diorkestrasi mela
    ┌───────────────▼──────────┐      ┌────────────▼────────────────┐
    │  WEBHOOK DISPATCH        │      │  LAPISAN ACTION — FastAPI    │
    │  filter min_severity     │      │  /api/v1 (threats, reports,  │
-   │  header X-SHARK-Fin-Key  │      │  alerts, stats, audit)       │
-   │  payload masked-only     │      │  Auth: X-API-Key             │
-   │  httpx timeout 10s       │      │  /health (db + redis)        │
+   │  HMAC-SHA256 signature   │      │  alerts, stats, audit)       │
+   │  (Timestamp+Signature)   │      │  Auth: X-API-Key             │
+   │  payload masked-only     │      │  /health (db + redis)        │
+   │  httpx timeout 10s       │      │                              │
    └───────────────┬──────────┘      └────────────┬─────────────────┘
                    │                               │
         ┌──────────▼─────────┐         ┌───────────▼───────────────┐
@@ -152,7 +153,7 @@ Seluruh collector mewarisi kelas abstrak `BaseCollector` (`collectors/base.py`) 
 | `GitHubCollector` | GitHub Code Search | httpx | `GITHUB_POLL_INTERVAL` (default 1800 s / 30 m) | `GITHUB_TOKEN` |
 | `GoogleDorkCollector` | Google Custom Search | httpx | `GOOGLE_DORK_INTERVAL` (default 3600 s / 1 j) | `GOOGLE_CSE_API_KEY`, `GOOGLE_CSE_ID` |
 
-**Catatan kejujuran implementasi.** Collector melakukan panggilan API eksternal nyata, namun memerlukan kredensial yang kosong di `.env.example`. Dengan konfigurasi default, *scheduler* tetap berjalan tetapi collector akan *early-return* (mis. `GitHubCollector` mengembalikan hasil kosong bila `GITHUB_TOKEN` tidak ada) sehingga tidak menghasilkan data. Data yang ditampilkan pada demo berasal dari *seed* demo (`scripts/seed_demo.py`, 20 threat), konsisten dengan posisi "prototipe fungsional + demo langsung".
+**Catatan kejujuran implementasi.** Collector melakukan panggilan API eksternal nyata, namun memerlukan kredensial yang kosong di `.env.example`. Dengan konfigurasi default, *scheduler* tetap berjalan tetapi collector akan *early-return* (mis. `GitHubCollector` mengembalikan hasil kosong bila `GITHUB_TOKEN` tidak ada) sehingga tidak menghasilkan data. Data yang ditampilkan pada demo berasal dari *seed* demo (`scripts/seed_demo.py`): 19 kandidat didefinisikan dan **16 baris dipersistensi** — 3 kandidat dibuang karena tidak mengandung entitas yang benar-benar terdeteksi. Severity setiap baris **dihitung oleh scorer**, bukan ditulis tangan. Konsisten dengan posisi "prototipe fungsional + demo langsung".
 
 ### 3.2 Lapisan Intelligence
 
@@ -166,8 +167,8 @@ Berkas `classifier/patterns.py` mengimplementasikan `PatternScanner.scan()` yang
 | `NIK` | Validasi tanggal lahir (DDMMYY, +40 untuk perempuan) + kode provinsi 1–92 | 0,90 (ada konteks) / 0,70 |
 | `NPWP` | Checksum *weighted-sum* mod-10 (15 digit) + konteks | 0,90 / 0,80 / 0,60 |
 | `ACCOUNT_NUMBER` | Konteks kata kunci rekening + prefiks bank lokal | 0,80 / 0,60 |
-| `CREDENTIAL` | Pasangan user/email + password berdekatan | 0,85 |
-| `CVV` | Pola kode 3–4 digit dekat konteks kartu | 0,75 |
+| `CREDENTIAL` | Pasangan user/email + password berdekatan; **rekaman combolist posisional tanpa label** (`email|password`, `08xx|pin`); kredensial di dalam URI koneksi | 0,85 |
+| `CVV` | Pola kode 3–4 digit dekat konteks kartu (0,75); atau **field ketiga pada baris dump `card|exp|cvv`** yang nomor kartunya lolos Luhn (0,90) | 0,90 / 0,75 |
 | `BANK_NAME` | Lookup daftar 30+ nama bank/e-wallet Indonesia | 1,0 |
 | `BANKING_KEYWORD` | Lookup kata kunci perbankan Bahasa Indonesia | 1,0 |
 
@@ -187,9 +188,11 @@ skor = clamp( Σ(base_weight_i × confidence_i)
 | Faktor | Detail |
 |---|---|
 | `BASE_WEIGHTS` | CREDIT_CARD 40, CREDENTIAL 35, ACCOUNT_NUMBER 30, NIK 25, NPWP 20, CVV 15, BANK_NAME 3, BANKING_KEYWORD 2 |
-| `volume_multiplier` | ×2,0 (≥1000 rekaman) · ×1,5 (≥100) · ×1,0 (selain itu) |
+| `volume_multiplier` | ×2,0 (≥100.000) · ×1,7 (≥10.000) · ×1,4 (≥1.000) · ×1,2 (≥100) · ×1,0 (selain itu) |
 | `freshness_multiplier` | ×1,3 (<1 jam) · ×1,1 (<24 jam) · ×1,0 (selain itu) |
-| `SOURCE_CREDIBILITY` | carding_forum 1,4 · telegram 1,2 · hibp 1,1 · paste 1,0 · google_dork 0,9 · github 0,8 |
+| `SOURCE_CREDIBILITY` | carding_forum 1,4 · telegram 1,2 · paste 1,0 · google_dork 0,9 · github 0,8 |
+
+Nilai `record_count` yang masuk ke `volume_multiplier` dihitung sebagai `extract_claimed_volume(content) or len(entities)` — yaitu **volume yang diklaim oleh unggahan itu sendiri** (mis. "1 juta data nasabah"), bukan jumlah entitas yang kebetulan tersampel di dalam cuplikan. Bila unggahan tidak mengklaim angka apa pun, barulah jumlah entitas dipakai sebagai batas bawah.
 
 Pemetaan severity: **CRITICAL** (≥86), **HIGH** (≥61), **MEDIUM** (≥31), **LOW** (<31). Daftar `factors` disertakan pada setiap hasil untuk transparansi penilaian.
 
@@ -201,21 +204,22 @@ Pemetaan severity: **CRITICAL** (≥86), **HIGH** (≥61), **MEDIUM** (≥31), *
 
 Perlindungan data diterapkan dalam **dua lapis nyata** (`models/threat.py` dan `config.py`):
 
-1. **`mask_sensitive()`** — regex menyamarkan kartu kredit (sisakan 4+4), NIK (sisakan 6+2), serta nilai `password/pin/secret` menjadi `[TERSEMBUNYI]`, lalu memotong teks menjadi 200 karakter. Hasilnya menjadi `content_preview`.
+1. **`mask_sensitive()`** — kini **mendelegasikan ke `classifier.patterns.redact()`**, satu-satunya jalur redaksi bersama untuk *preview* tersimpan, jendela konteks di sekitar setiap entitas, dan *payload* webhook. Selain kartu kredit (sisakan 4+4), NIK (sisakan 6+2), dan nilai berlabel `password/pass/pin/sandi/secret/cvv/otp/api_key/token/auth` → `[TERSEMBUNYI]`, `redact()` juga menyamarkan **alamat email**, **nomor telepon Indonesia**, **rekaman combolist posisional** (`email|password`), **baris dump kartu** (`card|exp|cvv`), dan **kredensial di dalam URI koneksi**. Redaksi berjalan **sebelum** pemotongan 200 karakter — memotong lebih dulu akan menyisakan rahasia yang kebetulan berada di 200 karakter pertama. Hasilnya menjadi `content_preview`.
 2. **Flag `STORE_RAW_CONTENT`** (default `False`). Pada mode hanya-hash, `scheduler._process_intel` menyetel `stored_raw = preview` (teks tersamar) sehingga kolom `Threat.raw_content` tidak pernah menerima teks asli; teks penuh hanya dipakai di memori untuk klasifikasi dan dedup.
 
 > **Catatan kolom.** `raw_content` bersifat `nullable=False`, sehingga selalu berisi minimal *preview* tersamar (tidak pernah `NULL`, dan dalam mode hanya-hash tidak pernah berisi teks asli).
 
 ### 3.4 Persistensi — PostgreSQL 16 (JSONB & ARRAY)
 
-PostgreSQL 16 adalah **sumber kebenaran**. Tabel dibuat melalui `Base.metadata.create_all` di `init_db` (lihat keterbatasan pada Bagian 6).
+PostgreSQL 16 adalah **sumber kebenaran**. Tabel dikelola Alembic (`alembic upgrade head`, dijalankan dari *entrypoint* kontainer sebelum uvicorn); saat ini terdapat **4 migrasi**.
 
 | Tabel | Kolom kunci | Tipe khas |
 |---|---|---|
-| `threats` | `id` (UUID PK), `detected_entities` (JSONB), `institution_tags` (ARRAY), `content_hash` (UNIQUE, index), `risk_score`, `severity`, `status` | UUID · JSONB · ARRAY |
-| `webhook_subscriptions` | `url`, `institution`, `min_severity`, `api_key`, `active` | — |
+| `threats` | `id` (UUID PK), `detected_entities` (JSONB), `institution_tags` (ARRAY), `content_hash` (UNIQUE, index), `risk_score`, `severity`, `status`, `source_metadata` (JSONB), `source_published_at` (nullable, index), `enrichment` (JSONB), `needs_human_review` (bool, index) | UUID · JSONB · ARRAY |
+| `webhook_subscriptions` | `url`, `institution`, `min_severity`, `secret_ciphertext`, `active` | — |
 | `audit_logs` | `action` (index), `actor` (fingerprint), `target_id`, `detail` (JSONB), `created_at` (index) | JSONB |
 | `sources` | `source_type`, `name`, `url`, `enabled` | — |
+| `institutions` | `name` (UNIQUE), `code` (UNIQUE, mis. BRI/OJK/BSSN), `type` (bank/regulator/fintech), `webhook_url`, `contact_email`, `keywords` (ARRAY), `config` (JSONB) | ARRAY · JSONB |
 | `alerts` | `threat_id` (FK), `channel`, `destination`, `payload` (JSONB) | JSONB |
 
 Akses basis data menggunakan **SQLAlchemy 2.0 async** dengan driver **asyncpg**.
@@ -241,9 +245,9 @@ Backend adalah aplikasi **FastAPI** (`app.main`) dengan *lifespan hook* yang men
 | `/api/v1/threats/{id}` | GET | Publik | Detail satu threat |
 | `/api/v1/threats/{id}/status` | PATCH | **X-API-Key** | Alur status analis; menulis audit `threat.status_update` (from/to/note) |
 | `/api/v1/threats/{id}/report?format=ojk\|intel` | GET | **X-API-Key** | Draft SEOJK (ojk) atau laporan intel internal (teks); menulis audit `report.export` |
-| `/api/v1/stats/summary` | GET | Publik | Total by_severity/source/status, institutions_mentioned, total_records_exposed_estimate |
-| `/api/v1/alerts/webhook/register` | POST | **X-API-Key** | Mendaftarkan subscriber (url, institution, min_severity, api_key) |
-| `/api/v1/alerts/webhook/subscriptions` | GET | **X-API-Key** | Daftar langganan aktif (api_key tidak dikembalikan dalam respons) |
+| `/api/v1/stats/summary` | GET | Publik | `total_threats`, `by_severity`, `by_source`, `by_status`, `total_entities_detected`, `institutions_mentioned`, `mttd` (`measurable_threats`, `unmeasurable_threats`, `median_hours`, `p95_hours`) |
+| `/api/v1/alerts/webhook/register` | POST | **X-API-Key** | Mendaftarkan subscriber (url, institution, min_severity, secret penandatangan) |
+| `/api/v1/alerts/webhook/subscriptions` | GET | **X-API-Key** | Daftar langganan aktif (secret tidak pernah dikembalikan dalam respons) |
 | `/api/v1/alerts/webhook/{id}` | DELETE | **X-API-Key** | *Soft-delete* (active=False) |
 | `/api/v1/audit` | GET | **X-API-Key** | Entri audit terbaru; filter action opsional; limit (1–500) |
 | `/health` | GET | Publik | Status + `dependencies.database` + `dependencies.redis` |
@@ -259,7 +263,7 @@ Endpoint `report` (`api/reports.py`) menghasilkan `PlainTextResponse`: draft not
 Layanan `services/webhook.py` (`dispatch_webhooks`) dipanggil dari `scheduler._process_intel` setelah setiap threat dipersist, dibungkus `try/except` agar kegagalan webhook tidak pernah memutus pipeline pengumpulan.
 
 - Memfilter subscriber berdasarkan `min_severity` per-subscriber (`_SEVERITY_ORDER`).
-- Mengirim header `X-SHARK-Fin-Key`.
+- Mengirim header `X-SHARK-Fin-Timestamp` + `X-SHARK-Fin-Signature` (HMAC-SHA256 atas timestamp + body); **secret tidak pernah dikirim** melalui jaringan — penerima memverifikasi dengan salinannya sendiri.
 - Payload **hanya tersamar** (`content_preview` + `entity_counts`, tanpa konten mentah).
 - `httpx.AsyncClient` dengan `timeout=10.0`.
 
@@ -271,7 +275,7 @@ Diverifikasi oleh `tests/test_webhook.py` (filter severity, lewati subscriber no
 
 Actor disimpan sebagai **fingerprint SHA-256 non-reversibel** (`"key:" + sha256(key)[:12]`, atau `"anonymous"`) — kunci asli tidak pernah disimpan. Diverifikasi non-reversibel oleh `tests/test_audit.py`.
 
-> **Catatan transparansi.** Seluruh aksi tulis (perubahan status, ekspor laporan, registrasi/penghapusan webhook) kini memanggil `record_audit` saat runtime dan tertelusur — diverifikasi live. Keterbatasan tersisa: `api_key` pelanggan webhook masih disimpan plaintext di DB (roadmap: enkripsi).
+> **Catatan transparansi.** Seluruh aksi tulis (perubahan status, ekspor laporan, registrasi/penghapusan webhook) kini memanggil `record_audit` saat runtime dan tertelusur — diverifikasi live. *Secret* penandatangan milik subscriber webhook **dienkripsi Fernet** pada kolom `webhook_subscriptions.secret_ciphertext` (`app/crypto.py`); bila `WEBHOOK_SECRET_KEY` tidak diset, endpoint registrasi mengembalikan **503** alih-alih menyimpan nilai plaintext.
 
 ### 3.9 APScheduler
 
@@ -285,6 +289,32 @@ Frontend adalah **React 18 + Vite 6 + Tailwind 3 + Recharts + react-query + reac
 - Hooks: `useThreats`, `useStats`, `useTheme`.
 - `api/client.js`: axios dengan header `X-API-Key`, `baseURL = VITE_API_URL || /api/v1`.
 - Deploy: **Vercel** (`vercel.json`, build `frontend/dist`, *SPA rewrites*) dan **GitHub Pages** (`VITE_BASE_URL=/shark-fin/`, fallback `404.html`).
+- **Mode demo untuk build publik.** Build publik Vercel tidak memiliki backend, sehingga dijalankan dengan `VITE_DEMO_MODE=true`: `frontend/src/api/demo.js` menyajikan data statis dari `frontend/src/api/demo-data.json` alih-alih memanggil API. Berkas tersebut **dibangkitkan** oleh `backend/scripts/export_demo_data.py` dari basis data hasil seed — bukan ditulis tangan — dan CI **gagal bila berkas itu basi** terhadap seeder/skema (lihat Bagian 6.2).
+
+### 3.11 Lapisan Enrichment LLM — Opsional & Advisory
+
+Paket `backend/app/enrichment/` menambahkan lapisan **pengayaan berbasis LLM yang bersifat penasihat (advisory) saja**. Lapisan ini berada **di samping**, bukan di dalam, jalur keputusan: deteksi dan penilaian risiko tetap sepenuhnya deterministik.
+
+**Batas keras yang berlaku (diverifikasi di kode):**
+
+- **Tidak pernah mengubah `risk_score` maupun `severity`.** Skor dihitung `RiskScorer` sebelum enrichment berjalan, dan keluaran model disimpan **di sebelah** skor (kolom `enrichment` JSONB), tidak pernah di dalamnya.
+- **Mati total bila `ANTHROPIC_API_KEY` tidak diset** — `LLMClient.enabled` bernilai `False`, satu peringatan dicatat, seluruh fungsi mengembalikan `None`, dan sistem berperilaku persis seperti sebelum lapisan ini ada. Inilah cara **CI menjalankannya**.
+- **Tidak pernah diperlihatkan konten mentah hasil koleksi.** Ini konsisten dengan model penyimpanan hanya-hash: mengirim teks bocoran ke API pihak ketiga akan membatalkan jaminan minimisasi data.
+- **Gagal secara senyap.** Timeout, rate limit, atau respons tak terparsing mengembalikan `None`; pipeline klasifikasi tidak pernah putus. Panggilan juga dibatasi anggaran per-jam bergulir (`LLM_MAX_CALLS_PER_HOUR`).
+
+| Modul | Yang ditambahkan | Yang diperlihatkan ke model |
+|---|---|---|
+| `queries.py` | Kueri pencarian baru di luar daftar dork statis | **Hanya daftar kueri yang sudah ada** |
+| `adjudicator.py` | Vonis atas blok mirip-dump yang tak dapat di-*anchor* regex (combolist username polos) | **Profil struktural (`shapes.py`) — panjang token, kelas karakter, jumlah baris berulang, kosakata perbankan generik; tanpa satu pun nilai** |
+| `brief.py` | Ringkasan analis 2–3 kalimat (Bahasa Indonesia) | **Pratinjau yang sudah diredaksi**; `redact()` dijalankan ulang pada masukan *dan* pada keluaran model |
+| `guard.py` | Validasi deterministik atas kueri hasil model | — (murni aturan, tanpa model) |
+| `client.py` | Pembungkus httpx tipis untuk Messages API + anggaran per jam | — |
+
+**Guard kueri (`enrichment/guard.py`).** Kueri yang dihasilkan model adalah masukan tak-tepercaya yang akan **dieksekusi** terhadap API pihak ketiga, sehingga setiap kueri wajib lolos **allowlist operator deterministik** sebelum dikirim: hanya `site`, `filetype`, `extension`, `intitle`, `inurl`, `intext` (maks. 4 operator, maks. 200 karakter, kutip seimbang, tanpa karakter kontrol); kueri yang menyasar permukaan autentikasi (`login`, `admin`, `wp-admin`, `cpanel`, …) **ditolak** karena di luar batas solusi; dan setiap kueri harus memuat minimal satu isyarat kebocoran finansial Indonesia. Kueri yang gagal **dibuang dan dicatat**, tidak "diperbaiki". Bila generasi gagal, collector jatuh kembali ke daftar dork statis.
+
+**Temuan hasil penilaian model saja.** Bila `adjudicate_undetected` memunculkan kandidat yang sama sekali tidak ditemukan scanner, baris disimpan dengan `needs_human_review=True` pada **skor provisional tetap (`PROVISIONAL_SCORE = 40`, severity MEDIUM)** — bukan skor turunan, karena secara definisi tidak ada entitas tervalidasi untuk diturunkan — dan **tidak mengirim webhook sama sekali**. Temuan tersebut ditandai, bukan dikonfirmasi: analis yang memutuskan, dan keputusan itulah yang tercatat di audit trail.
+
+**Skema.** Dua kolom baru pada tabel `threats`: `enrichment` (JSONB) dan `needs_human_review` (bool, ber-index), diperkenalkan oleh migrasi **`d3e4f5a6b7c8`**.
 
 ---
 
@@ -333,8 +363,7 @@ Setiap aksi terproteksi yang berjalan (`threat.status_update`, `report.export`) 
 Demi kejujuran teknis, keterbatasan berikut diakui terbuka dan diposisikan sebagai *roadmap produksi*, bukan klaim:
 
 - **Auth statis tanpa rotasi/scope.** `API_KEYS` dibandingkan secara plaintext (default `sharkfin-demo-key-2026`); tidak ada *rate limiting*, rotasi kunci, atau otorisasi per-scope. Memadai untuk prototipe, bukan manajemen rahasia produksi.
-- **Kunci subscriber webhook disimpan plaintext.** Kolom `webhook_subscriptions.api_key` menyimpan kunci subscriber dalam bentuk teks. (Respons `GET /subscriptions` sudah benar menghilangkan field ini, namun penyimpanannya tetap plaintext.) *Fingerprinting* hanya melindungi kunci platform sendiri.
-- **Tanpa enkripsi at-rest & RBAC.** Belum ada enkripsi data at-rest maupun *role-based access control* — keduanya masuk roadmap, sejalan dengan kerangka CIRT Peraturan BSSN No. 1/2024.
+- **Enkripsi at-rest belum menyeluruh, RBAC belum ada.** *Secret* penandatangan webhook **sudah** dienkripsi at-rest (Fernet, kolom `secret_ciphertext`), namun enkripsi at-rest menyeluruh untuk seluruh basis data dan *role-based access control* **belum** ada — keduanya masuk roadmap, sejalan dengan kerangka CIRT Peraturan BSSN No. 1/2024.
 - **Sumber hanya publik/legal.** SHARK-Fin memantau OSINT sumber publik (Telegram publik, Pastebin/Rentry, GitHub, Google Dork), bukan akses ilegal *dark web* — sekaligus menghindari menjadi penampung data bocor melalui minimisasi data.
 
 ---
@@ -343,28 +372,41 @@ Demi kejujuran teknis, keterbatasan berikut diakui terbuka dan diposisikan sebag
 
 ### 6.1 Status Pengujian (Diverifikasi)
 
-`pytest -q` dijalankan di dalam kontainer `shark-fin-backend` terhadap layanan PostgreSQL 16 nyata menghasilkan **`102 passed`**.
+`pytest -q` dijalankan di dalam kontainer `shark-fin-backend` terhadap layanan PostgreSQL 16 nyata menghasilkan **`317 passed`**.
 
 | Berkas | Jumlah tes | Cakupan |
 |---|---|---|
-| `test_patterns.py` | 63 | Classifier (Luhn, NIK, NPWP, BIN) |
-| `test_scorer.py` | 16 | Risk scorer & severity |
-| `test_api.py` | 14 | Endpoint API & auth |
-| `test_webhook.py` | 5 | Dispatch & filter severity |
-| `test_audit.py` | 4 | Audit log & fingerprint |
-| **Total** | **102** | — |
+| `test_patterns.py` | 194 | Classifier (Luhn, NIK, NPWP, BIN) & redaksi |
+| `test_enrichment.py` | 39 | Guard kueri, profil shape, adjudicator, brief, klien LLM |
+| `test_scorer.py` | 20 | Risk scorer & severity |
+| `test_api.py` | 18 | Endpoint API & auth |
+| `test_pipeline.py` | 16 | Pipeline klasifikasi → skor → persist |
+| `test_collectors.py` | 14 | Collector & penanganan kredensial kosong |
+| `test_webhook.py` | 11 | Dispatch, filter severity, HMAC & enkripsi secret |
+| `test_audit.py` | 5 | Audit log & fingerprint |
+| **Total** | **317** | — |
+
+Dari jumlah itu, **267 tes berjalan tanpa basis data** (patterns + scorer + collectors + enrichment) dan **50 tes membutuhkan PostgreSQL** (api + pipeline + webhook + audit).
 
 Tes memakai PostgreSQL nyata (`conftest` `TEST_DATABASE_URL`) dan klien httpx `ASGITransport` dengan *override* `get_session`; dispatch webhook di-*mock* sehingga tidak ada panggilan jaringan nyata.
 
 ### 6.2 CI/CD
 
-`.github/workflows/backend-tests.yml` menjalankan `pytest -v` terhadap layanan `postgres:16-alpine` pada *push/PR* yang menyentuh `backend/**` serta `workflow_dispatch` (Python 3.11, cache pip). Frontend di-*deploy* via Vercel dan GitHub Pages.
+`.github/workflows/backend-tests.yml` berjalan pada *push/PR* yang menyentuh `backend/**` (dan `frontend/src/api/demo-data.json`) serta `workflow_dispatch` (Python 3.11, cache pip), terhadap layanan `postgres:16-alpine`. Tahapannya:
+
+1. `alembic upgrade head` — memastikan seluruh migrasi benar-benar dapat diterapkan pada basis data kosong.
+2. `alembic check` — **gerbang *drift*** model/migrasi: gagal bila sebuah model diubah tanpa migrasi pendamping (tes membangun skemanya dengan `create_all`, sehingga tanpa gerbang ini keduanya dapat menyimpang diam-diam).
+3. `pytest -v` — seluruh suite.
+4. `python -m scripts.eval_classifier` — menjalankan classifier terhadap korpus berlabel. **Bukan gerbang mutu** (korpus masih sintetis dan ditulis sendiri); tujuannya menjaga evaluasi tetap dapat dijalankan dan terlihat di log.
+5. Pemeriksaan **kebasian `frontend/src/api/demo-data.json`** — berkas inilah yang benar-benar disajikan Vercel/GitHub Pages, sehingga CI gagal bila ia tidak lagi sinkron dengan seeder/skema.
+
+Frontend di-*deploy* via Vercel dan GitHub Pages.
 
 ### 6.3 Keterbatasan Infrastruktur (Diakui)
 
-- **Tanpa migrasi Alembic.** `init_db` memakai `Base.metadata.create_all` meski `alembic` ada di dependensi. Memadai untuk prototipe; ditandai sebagai item produksi.
+- **Skema tes vs skema migrasi.** Skema produksi dikelola Alembic, tetapi **tes tetap membangun skemanya sendiri lewat `Base.metadata.create_all`** (`tests/conftest.py`) demi kecepatan, sehingga model dan migrasi berpotensi menyimpang. CI menjalankan `alembic check` sebagai gerbang untuk menangkap penyimpangan itu.
 - **Single-worker dev.** Dockerfile menjalankan `uvicorn --reload` (mode dev, satu proses). Akibatnya manfaat penskalaan horizontal melalui Redis bersifat **arsitektural/laten**, belum diuji pada *deployment* satu-*worker* saat ini.
-- **`total_records_exposed_estimate`** pada `/stats/summary` adalah heuristik sederhana (`total × 5`), **bukan** turunan dari jumlah entitas terdeteksi — ditandai sebagai *estimasi*.
+- **MTTD hanya terukur sebagian.** `/stats/summary` melaporkan `total_entities_detected` sebagai **penjumlahan hitungan entitas riil dari scanner** (menggantikan heuristik lama `total × 5`), dan MTTD dihitung **hanya atas baris yang memiliki `source_published_at` non-NULL**. Pada data *seed* nilai itu tidak tersedia, sehingga MTTD **tidak terukur** — baris tanpa waktu terbit dilaporkan terpisah sebagai `unmeasurable_threats`, bukan dihitung sebagai deteksi berdelay nol.
 
 ---
 
@@ -385,9 +427,8 @@ Tes memakai PostgreSQL nyata (`conftest` `TEST_DATABASE_URL`) dan klien httpx `A
 Manfaat penskalaan horizontal saat ini bersifat **arsitektural/laten**: arsitektur cache-bersama mendukungnya, tetapi *deployment* berjalan sebagai satu *worker* `uvicorn --reload` (dev), sehingga manfaat tersebut **belum benar-benar dijalankan**. Roadmap penskalaan yang diakui:
 
 1. Multi-*worker* uvicorn/gunicorn produksi (memanfaatkan dedup-bersama Redis).
-2. Migrasi skema terkelola dengan **Alembic** (menggantikan `create_all`).
-3. *Sharding* sumber collector dan penambahan tipe entitas/sumber.
-4. Arsitektur multi-tenant untuk skenario regulator (estimasi, di luar MVP saat ini).
+2. *Sharding* sumber collector dan penambahan tipe entitas/sumber.
+3. Arsitektur multi-tenant untuk skenario regulator (estimasi, di luar MVP saat ini).
 
 ### 7.3 Skalabilitas Bisnis (Network Effect)
 
@@ -415,6 +456,6 @@ Produksi frontend: Vercel (vercel.json, SPA rewrites) + GitHub Pages (VITE_BASE_
 
 ## 9. Ringkasan
 
-SHARK-Fin adalah **prototipe fungsional** dengan arsitektur tiga-lapis yang koheren: 4 collector OSINT diorkestrasi APScheduler, classifier deterministik berbasis regex + validasi algoritmik (Luhn, checksum NPWP, validasi NIK, 10 tabel BIN), risk scorer komposit 0–100, dedup dua-tingkat (Redis cepat + Postgres otoritatif), perlindungan data dua-lapis selaras UU PDP, API FastAPI dengan auth X-API-Key dan audit log ber-*fingerprint*, dispatch webhook ke SOC, serta dashboard React. Seluruh klaim di atas didukung **102 tes lulus** dan CI yang menjalankan suite terhadap PostgreSQL 16 nyata.
+SHARK-Fin adalah **prototipe fungsional** dengan arsitektur tiga-lapis yang koheren: 4 collector OSINT diorkestrasi APScheduler, classifier deterministik berbasis regex + validasi algoritmik (Luhn, checksum NPWP, validasi NIK, 10 tabel BIN), risk scorer komposit 0–100, dedup dua-tingkat (Redis cepat + Postgres otoritatif), perlindungan data dua-lapis selaras UU PDP, API FastAPI dengan auth X-API-Key dan audit log ber-*fingerprint*, dispatch webhook ber-HMAC ke SOC, lapisan enrichment LLM opsional yang bersifat advisory, serta dashboard React. Seluruh klaim di atas didukung **317 tes lulus** dan CI yang menjalankan suite terhadap PostgreSQL 16 nyata, dilengkapi gerbang *drift* `alembic check`.
 
-Dokumen ini secara sengaja menandai batasan saat ini — single-*worker* dev, `create_all` alih-alih Alembic, kunci subscriber plaintext, estimasi `records_exposed`, dan sifat *laten* penskalaan horizontal — sebagai item roadmap produksi yang jujur, bukan kemampuan yang diklaim sudah teruji.
+Dokumen ini secara sengaja menandai batasan saat ini — single-*worker* dev, skema tes yang masih dibangun `create_all` (dijaga `alembic check`), enkripsi at-rest yang belum menyeluruh, MTTD yang belum terukur pada data *seed*, dan sifat *laten* penskalaan horizontal — sebagai item roadmap produksi yang jujur, bukan kemampuan yang diklaim sudah teruji.
