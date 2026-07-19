@@ -7,11 +7,14 @@ endpoint behaviour with actual data. Fixtures are in conftest.py.
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.threat import Threat
+from app.classifier.dedup import content_hash
+from app.models.threat import Severity, SourceType, Threat, ThreatStatus
 
 
 class TestListThreats:
@@ -147,6 +150,71 @@ class TestStatsSummary:
         assert data["by_severity"]["HIGH"] == 1
         assert data["by_source"]["TELEGRAM"] == 1
         assert "BRI" in data["institutions_mentioned"]
+
+    @pytest.mark.asyncio
+    async def test_summary_shape_is_stable(
+        self, client: AsyncClient, sample_threat: Threat
+    ):
+        """Pin the response contract — the frontend reads these keys by name."""
+        data = (await client.get("/api/v1/stats/summary")).json()
+        for field in (
+            "total_threats", "by_severity", "by_source", "by_status",
+            "total_entities_detected", "institutions_mentioned", "mttd",
+        ):
+            assert field in data, f"Missing field: {field}"
+        for field in (
+            "measurable_threats", "unmeasurable_threats",
+            "median_hours", "p95_hours",
+        ):
+            assert field in data["mttd"], f"Missing mttd field: {field}"
+
+    @pytest.mark.asyncio
+    async def test_entities_detected_sums_scanner_output(
+        self, client: AsyncClient, sample_threat: Threat
+    ):
+        """The sample threat carries one entity — not `total_threats * 5`."""
+        data = (await client.get("/api/v1/stats/summary")).json()
+        assert data["total_entities_detected"] == 1
+
+
+class TestMttd:
+    """MTTD is only defined where the source exposed a publication time."""
+
+    @pytest.mark.asyncio
+    async def test_unmeasurable_when_no_publication_time(
+        self, client: AsyncClient, sample_threat: Threat
+    ):
+        data = (await client.get("/api/v1/stats/summary")).json()
+        assert data["mttd"]["measurable_threats"] == 0
+        assert data["mttd"]["unmeasurable_threats"] == 1
+        assert data["mttd"]["median_hours"] is None
+
+    @pytest.mark.asyncio
+    async def test_measured_from_publication_to_detection(
+        self, client: AsyncClient, db_session: AsyncSession
+    ):
+        raw = "Bocoran NIK 3201234567890123 rekening BCA"
+        published = datetime.now(timezone.utc) - timedelta(hours=6)
+        db_session.add(
+            Threat(
+                source_type=SourceType.PASTE,
+                source_url="https://pastebin.com/abc123",
+                raw_content=raw,
+                content_hash=content_hash(raw),
+                risk_score=55,
+                severity=Severity.MEDIUM,
+                status=ThreatStatus.NEW,
+                source_published_at=published,
+                detected_entities={"entities": [], "count": 2},
+            )
+        )
+        await db_session.commit()
+
+        data = (await client.get("/api/v1/stats/summary")).json()
+        assert data["mttd"]["measurable_threats"] == 1
+        assert data["mttd"]["unmeasurable_threats"] == 0
+        # created_at is server-side now(), so the gap is the 6h we backdated.
+        assert 5.9 < data["mttd"]["median_hours"] < 6.1
 
 
 class TestResponseShape:

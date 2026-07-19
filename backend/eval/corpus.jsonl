@@ -1,0 +1,56 @@
+{"id": "cc-01", "text": "kartu kredit BRI: 4052900000000000", "expect": {"CREDIT_CARD": 1, "BANK_NAME": 1, "BANKING_KEYWORD": 1}, "note": "BIN BRI dikenal, Luhn valid"}
+{"id": "cc-02", "text": "cc 4111 1111 1111 1111", "expect": {"CREDIT_CARD": 1, "BANKING_KEYWORD": 0}, "note": "spasi sebagai pemisah"}
+{"id": "cc-03", "text": "cc 4111-1111-1111-1111", "expect": {"CREDIT_CARD": 1}, "note": "tanda hubung sebagai pemisah"}
+{"id": "cc-04", "text": "nomor kartu 5400780000000002 BCA", "expect": {"CREDIT_CARD": 1, "BANK_NAME": 1, "BANKING_KEYWORD": 1}, "note": "BIN BCA"}
+{"id": "cc-05", "text": "kartu Mega 4265040000000008", "expect": {"CREDIT_CARD": 1, "BANK_NAME": 1}, "note": "BIN Mega + cue 'kartu' sebelum nama ambigu"}
+{"id": "cc-neg-01", "text": "card: 1234567890123456", "expect": {}, "note": "gagal Luhn — harus ditolak"}
+{"id": "cc-neg-02", "text": "invoice number: 123456789", "expect": {}, "note": "terlalu pendek untuk kartu"}
+{"id": "cc-neg-03", "text": "order id 9999999999999999 diproses", "expect": {}, "note": "16 digit gagal Luhn, bukan kartu"}
+{"id": "cc-neg-04", "text": "transaksi Rp 4.500.000 pada 12/27", "expect": {"BANKING_KEYWORD": 0}, "note": "nominal + tanggal bukan kartu"}
+{"id": "nik-01", "text": "NIK: 3201011506900001", "expect": {"NIK": 1}, "note": "provinsi 32, DD=15 MM=06 valid"}
+{"id": "nik-02", "text": "Nomor NIK 3573015506850002 atas nama Dewi", "expect": {"NIK": 1}, "note": "perempuan, DD=55 (15+40)"}
+{"id": "nik-03", "text": "KTP 3175021506780003 Jakarta", "expect": {"NIK": 1}, "note": "provinsi 31 DKI"}
+{"id": "nik-neg-01", "text": "ID: 9901011506900001", "expect": {}, "note": "kode provinsi 99 tidak valid"}
+{"id": "nik-neg-02", "text": "NIK: 3201011513900001", "expect": {}, "note": "bulan 13 tidak valid"}
+{"id": "nik-neg-03", "text": "ref: 0000000000000000", "expect": {}, "note": "16 digit tanpa struktur NIK"}
+{"id": "nik-neg-04", "text": "kode transaksi 3201013201900001", "expect": {}, "note": "DD=32 tidak valid dan bukan perempuan (<41)"}
+{"id": "disambig-01", "text": "nomor 4052900000000000 milik nasabah", "expect": {"CREDIT_CARD": 1, "BANKING_KEYWORD": 0}, "note": "DISAMBIGUASI: 16 digit lolos Luhn = kartu, bukan NIK"}
+{"id": "disambig-02", "text": "NIK 3201011506900001 dan kartu 4052900000000000", "expect": {"NIK": 1, "CREDIT_CARD": 1, "BANKING_KEYWORD": 0}, "note": "DISAMBIGUASI: keduanya 16 digit, dipisah oleh Luhn"}
+{"id": "npwp-01", "text": "NPWP: 01.234.567.8-901.234 PT Sejahtera", "expect": {"NPWP": 1}, "note": "format bertitik"}
+{"id": "npwp-02", "text": "npwp 02.345.678.9-012.345 CV Maju", "expect": {"NPWP": 1}, "note": "huruf kecil"}
+{"id": "npwp-neg-01", "text": "kode pos 12345 Jakarta Selatan", "expect": {}, "note": "terlalu pendek untuk NPWP"}
+{"id": "cred-01", "text": "username: john@bank.co.id password: secret123", "expect": {"CREDENTIAL": 1}, "note": "pasangan berlabel"}
+{"id": "cred-02", "text": "akun: user123 sandi: pass456", "expect": {"CREDENTIAL": 1}, "note": "label bahasa Indonesia"}
+{"id": "cred-03", "text": "email: test@bca.co.id pass: mypassword", "expect": {"CREDENTIAL": 1, "BANK_NAME": 1}, "note": "label + nama bank di domain"}
+{"id": "cred-neg-01", "text": "username: john status: active", "expect": {}, "note": "tanpa password"}
+{"id": "combo-01", "text": "user1@gmail.com|BcaKu2026!|BCA|2026-03-15", "expect": {"CREDENTIAL": 1, "BANK_NAME": 1}, "note": "combolist pipa — format dominan, tanpa label"}
+{"id": "combo-02", "text": "budi@gmail.com:rahasia123\nsiti@yahoo.co.id:password99", "expect": {"CREDENTIAL": 2}, "note": "combolist titik dua"}
+{"id": "combo-03", "text": "081234567890|pin123456|BRI\n081298765432|bripwd99|BRI", "expect": {"CREDENTIAL": 2, "BANK_NAME": 1, "BANKING_KEYWORD": 0}, "note": "combolist nomor HP — format m-banking Indonesia"}
+{"id": "combo-04", "text": "+6281234567890|rahasia99|BCA", "expect": {"CREDENTIAL": 1, "BANK_NAME": 1}, "note": "awalan internasional"}
+{"id": "combo-05", "text": "=== COMBOLIST BANKING INDONESIA ===\n12.450 akun internet banking verified\nuser1@gmail.com|BcaKu2026!|BCA|2026-03-15\nadmin@company.co.id|Mandiri_Secure1|Mandiri|2026-03-14\nfinance@corp.id|BNI!Banking99|BNI|2026-03-16", "expect": {"CREDENTIAL": 3, "BANK_NAME": 3, "BANKING_KEYWORD": 2}, "note": "combolist penuh dengan header"}
+{"id": "combo-neg-01", "text": "Source: https://t.me/somechannel\nMirror: http://example.com/x", "expect": {}, "note": "URL bukan kredensial"}
+{"id": "combo-neg-02", "text": "Date: 2026-03-15\nFormat: email|password|bank\nPrice: $5000", "expect": {}, "note": "baris metadata bukan kredensial"}
+{"id": "combo-neg-03", "text": "Waktu: 14:23\nStatus: aktif\nCatatan: batch selesai", "expect": {}, "note": "prosa berlabel bukan kredensial"}
+{"id": "cvv-01", "text": "nomor kartu 4052900000000000 cvv: 321", "expect": {"CREDIT_CARD": 1, "CVV": 1, "BANKING_KEYWORD": 1}, "note": "CVV berlabel"}
+{"id": "cvv-02", "text": "4052900000000000|12/27|321|BUDI SANTOSO|JAKARTA", "expect": {"CREDIT_CARD": 1, "CVV": 1}, "note": "dump kartu posisional — tanpa label CVV"}
+{"id": "cvv-neg-01", "text": "4052900000000019|12/27|321|BUDI|JAKARTA", "expect": {}, "note": "kartu gagal Luhn — baris ini bukan record dump"}
+{"id": "cvv-neg-02", "text": "harga 321 ribu rupiah", "expect": {}, "note": "angka 3 digit tanpa konteks kartu"}
+{"id": "acct-01", "text": "Rek BSI: 7001234567890 Saldo: Rp 45.000.000", "expect": {"ACCOUNT_NUMBER": 1, "BANK_NAME": 1, "BANKING_KEYWORD": 1}, "note": "rekening berlabel"}
+{"id": "acct-02", "text": "no rekening 0012345678901 a/n Fatimah", "expect": {"ACCOUNT_NUMBER": 1, "BANKING_KEYWORD": 1}, "note": "label 'no rekening'"}
+{"id": "acct-neg-01", "text": "nomor invoice 12345678901 tanggal 12/27", "expect": {}, "note": "tanpa konteks rekening"}
+{"id": "bank-01", "text": "dump BRI dan BCA", "expect": {"BANK_NAME": 2, "BANKING_KEYWORD": 1}, "note": "nama tidak ambigu tanpa cue"}
+{"id": "bank-02", "text": "rekening Bank Mega bocor", "expect": {"BANK_NAME": 1, "BANKING_KEYWORD": 2}, "note": "ambigu + cue 'Bank' di depan"}
+{"id": "bank-03", "text": "CC Mega Bank - small batch", "expect": {"BANK_NAME": 1}, "note": "ambigu + cue 'Bank' di belakang"}
+{"id": "bank-04", "text": "saldo DANA 500rb", "expect": {"BANK_NAME": 1, "BANKING_KEYWORD": 1}, "note": "ambigu + cue 'saldo'"}
+{"id": "bank-05", "text": "OTP: 847291 | Bank: Permata", "expect": {"BANK_NAME": 1, "BANKING_KEYWORD": 1}, "note": "field berlabel 'Bank:'"}
+{"id": "bank-neg-01", "text": "MEGA DUMP - 240.000 kartu kredit", "expect": {"BANKING_KEYWORD": 2}, "note": "FALSE POSITIVE: 'MEGA DUMP' bukan Bank Mega"}
+{"id": "bank-neg-02", "text": "dana nasabah bocor akibat penipuan", "expect": {"BANKING_KEYWORD": 1}, "note": "FALSE POSITIVE: 'dana' = uang, bukan e-wallet DANA"}
+{"id": "bank-neg-03", "text": "permata hati keluarga", "expect": {}, "note": "FALSE POSITIVE: 'permata' = batu mulia"}
+{"id": "env-01", "text": "DB_URL=postgres://mandiri_admin:M4nd1r1Pr0d!@db.mandiri-api.co.id/production", "expect": {"BANK_NAME": 1}, "note": "kredensial di URI — nama bank benar terdeteksi; rahasianya diuji lewat redaksi"}
+{"id": "neg-prose-01", "text": "Selamat pagi, ini catatan rapat mingguan tim produk.", "expect": {}, "note": "prosa biasa"}
+{"id": "neg-prose-02", "text": "Rapat dibatalkan, akan dijadwalkan ulang minggu depan.", "expect": {}, "note": "prosa biasa"}
+{"id": "neg-code-01", "text": "def hello():\n    return 'world'", "expect": {}, "note": "kode sumber tanpa data finansial"}
+{"id": "neg-honeypot-01", "text": "Test data - looks like financial records but possibly fake\nCC: 1234567890123456 (fails Luhn)\nNIK: 9999990000000000 (invalid province)", "expect": {}, "note": "TRUE NEGATIVE: kedua validator menolak — data umpan"}
+{"id": "neg-summary-01", "text": "Breach: ShopeePay2026\nDate: 2026-02-28\nRecords: 8.200 Indonesian users\nData: email, hashed_password, phone", "expect": {}, "note": "DI LUAR CAKUPAN: ringkasan insiden, bukan data bocoran itu sendiri"}
+{"id": "mixed-01", "text": "MEGA DUMP - 240.000 kartu kredit nasabah BRI\nFormat: CC|EXP|CVV|NAMA\n4052900000000000|12/27|321|BUDI SANTOSO|JAKARTA", "expect": {"CREDIT_CARD": 1, "CVV": 1, "BANK_NAME": 1, "BANKING_KEYWORD": 2}, "note": "dump nyata: 'MEGA' ditolak, 'BRI' diterima"}
+{"id": "mixed-02", "text": "KYC DUMP E-WALLET\nNIK: 3201011506900001 | Nama: Ahmad | HP: 081234567890\nPlatform: OVO, GoPay", "expect": {"NIK": 1, "BANK_NAME": 2, "BANKING_KEYWORD": 1}, "note": "NIK + e-wallet tidak ambigu"}

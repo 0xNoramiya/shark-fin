@@ -65,22 +65,48 @@ class TestRiskScorer:
         half = scorer.score([_entity(EntityType.CREDIT_CARD, 0.5)])
         assert full.score > half.score
 
-    def test_volume_multiplier_high(self):
+    def test_volume_multiplier_moderate(self):
         result = scorer.score(
             [_entity(EntityType.CREDIT_CARD, 1.0)],
             record_count=150,
         )
-        # 40 * 1.5 = 60
-        assert result.score == 60
+        # 40 * 1.2 = 48
+        assert result.score == 48
         assert any("volume" in f for f in result.factors)
+
+    def test_volume_multiplier_high(self):
+        result = scorer.score(
+            [_entity(EntityType.CREDIT_CARD, 1.0)],
+            record_count=1_500,
+        )
+        # 40 * 1.4 = 56
+        assert result.score == 56
 
     def test_volume_multiplier_extreme(self):
         result = scorer.score(
             [_entity(EntityType.CREDIT_CARD, 1.0)],
-            record_count=1500,
+            record_count=15_000,
+        )
+        # 40 * 1.7 = 68
+        assert result.score == 68
+
+    def test_volume_multiplier_massive(self):
+        result = scorer.score(
+            [_entity(EntityType.CREDIT_CARD, 1.0)],
+            record_count=240_000,
         )
         # 40 * 2.0 = 80
         assert result.score == 80
+
+    def test_volume_tiers_separate_leaks_orders_of_magnitude_apart(self):
+        """The single reason the tiers were re-cut.
+
+        A flat ">=1000 -> 2.0" ceiling scored a 3k-record leak and a 240k-record
+        dump identically, discarding the distinction that drives severity.
+        """
+        small = scorer.score([_entity(EntityType.CREDIT_CARD, 1.0)], record_count=3_000)
+        huge = scorer.score([_entity(EntityType.CREDIT_CARD, 1.0)], record_count=240_000)
+        assert huge.score > small.score
 
     def test_freshness_critical(self):
         recent = datetime.now(timezone.utc) - timedelta(minutes=30)
@@ -125,12 +151,15 @@ class TestRiskScorer:
         result = scorer.score([_entity(EntityType.CREDIT_CARD, 1.0)])
         assert result.severity == Severity.MEDIUM
 
-    def test_severity_mapping_high(self):
+    def test_severity_mapping_medium_with_volume(self):
+        # Renamed: this shared a name with the test above, so the first was
+        # shadowed at import time and never ran. Two assertions were silently
+        # absent from the suite for as long as the duplicate existed.
         result = scorer.score(
             [_entity(EntityType.CREDIT_CARD, 1.0)],
             record_count=150,
         )
-        assert result.score == 60
+        assert result.score == 48
         assert result.severity == Severity.MEDIUM  # 31-60
 
     def test_severity_mapping_critical(self):
@@ -151,5 +180,19 @@ class TestRiskScorer:
             posted_at=recent,
             source_label="carding_forum",
         )
-        # 40 * 1.5 * 1.3 * 1.4 = 109.2 → capped at 100
+        # 40 * 1.2 * 1.3 * 1.4 = 87.36 → 87
+        assert result.score == 87
+
+    def test_score_is_capped_at_100(self):
+        recent = datetime.now(timezone.utc) - timedelta(minutes=10)
+        result = scorer.score(
+            [
+                _entity(EntityType.CREDIT_CARD, 1.0),
+                _entity(EntityType.CREDENTIAL, 1.0),
+            ],
+            record_count=240_000,
+            posted_at=recent,
+            source_label="carding_forum",
+        )
+        # (40 + 35) * 2.0 * 1.3 * 1.4 = 273 → capped
         assert result.score == 100

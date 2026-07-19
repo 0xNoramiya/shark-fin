@@ -61,7 +61,7 @@ class TestWebhookAudit:
             "/api/v1/alerts/webhook/register",
             headers=_KEY,
             json={"url": "https://soc.x/h", "institution": "BRI",
-                  "min_severity": "HIGH", "api_key": "subkey"},
+                  "min_severity": "HIGH", "secret": "s3cret"},
         )
         sub_id = reg.json()["subscription_id"]
         await client.delete(f"/api/v1/alerts/webhook/{sub_id}", headers=_KEY)

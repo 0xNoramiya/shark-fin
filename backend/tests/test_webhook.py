@@ -6,10 +6,15 @@ Base.metadata so the conftest db_engine fixture creates it.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import json
+
 import pytest
 from httpx import AsyncClient
 
 import app.services.webhook as webhook_service
+from app.crypto import encrypt
 from app.models.webhook import WebhookSubscription
 from app.services.webhook import dispatch_webhooks
 
@@ -37,8 +42,10 @@ class _FakeClient:
     async def __aexit__(self, *args) -> bool:
         return False
 
-    async def post(self, url, json=None, headers=None):
-        _FakeClient.calls.append({"url": url, "json": json, "headers": headers})
+    async def post(self, url, content=None, json=None, headers=None):
+        _FakeClient.calls.append(
+            {"url": url, "content": content, "json": json, "headers": headers}
+        )
         return _FakeResp()
 
 
@@ -46,6 +53,16 @@ class _FakeClient:
 def _patch_httpx(monkeypatch):
     _FakeClient.calls = []
     monkeypatch.setattr(webhook_service.httpx, "AsyncClient", _FakeClient)
+
+
+def _sub(url: str, institution: str, min_severity: str, secret: str, **kw):
+    return WebhookSubscription(
+        url=url,
+        institution=institution,
+        min_severity=min_severity,
+        secret_ciphertext=encrypt(secret),
+        **kw,
+    )
 
 
 # ── CRUD endpoints ──
@@ -57,7 +74,7 @@ class TestWebhookCRUD:
         resp = await client.post(
             "/api/v1/alerts/webhook/register",
             json={"url": "https://soc.bank.id/hook", "institution": "BRI",
-                  "min_severity": "HIGH", "api_key": "subkey"},
+                  "min_severity": "HIGH", "secret": "s3cret"},
         )
         assert resp.status_code == 401
 
@@ -67,7 +84,7 @@ class TestWebhookCRUD:
             "/api/v1/alerts/webhook/register",
             headers=_KEY,
             json={"url": "https://soc.bank.id/hook", "institution": "BRI",
-                  "min_severity": "HIGH", "api_key": "subkey"},
+                  "min_severity": "HIGH", "secret": "s3cret"},
         )
         assert reg.status_code == 200
         sub_id = reg.json()["subscription_id"]
@@ -85,6 +102,32 @@ class TestWebhookCRUD:
         )
         assert all(s["id"] != sub_id for s in listed_after.json())
 
+    @pytest.mark.asyncio
+    async def test_secret_is_never_returned(self, client: AsyncClient):
+        await client.post(
+            "/api/v1/alerts/webhook/register",
+            headers=_KEY,
+            json={"url": "https://soc.bank.id/hook", "institution": "BRI",
+                  "min_severity": "HIGH", "secret": "s3cret-do-not-echo"},
+        )
+        listed = await client.get("/api/v1/alerts/webhook/subscriptions", headers=_KEY)
+        assert "s3cret-do-not-echo" not in listed.text
+
+    @pytest.mark.asyncio
+    async def test_secret_is_encrypted_at_rest(self, client: AsyncClient, db_session):
+        from sqlalchemy import select
+
+        await client.post(
+            "/api/v1/alerts/webhook/register",
+            headers=_KEY,
+            json={"url": "https://soc.bank.id/hook", "institution": "BRI",
+                  "min_severity": "HIGH", "secret": "plaintext-would-be-bad"},
+        )
+        rows = (await db_session.execute(select(WebhookSubscription))).scalars().all()
+        assert rows
+        for row in rows:
+            assert "plaintext-would-be-bad" not in row.secret_ciphertext
+
 
 # ── Dispatch logic ──
 
@@ -101,14 +144,8 @@ class TestDispatch:
         # HIGH subscriber should get a CRITICAL alert; CRITICAL-only subscriber
         # should NOT get a MEDIUM alert.
         db_session.add_all([
-            WebhookSubscription(
-                url="https://high.soc/hook", institution="BRI",
-                min_severity="HIGH", api_key="k1",
-            ),
-            WebhookSubscription(
-                url="https://critical.soc/hook", institution="BCA",
-                min_severity="CRITICAL", api_key="k2",
-            ),
+            _sub("https://high.soc/hook", "BRI", "HIGH", "k1"),
+            _sub("https://critical.soc/hook", "BCA", "CRITICAL", "k2"),
         ])
         await db_session.commit()
 
@@ -127,20 +164,77 @@ class TestDispatch:
         assert {c["url"] for c in _FakeClient.calls} == {
             "https://high.soc/hook", "https://critical.soc/hook"
         }
-        # Subscriber key is forwarded, payload is masked-only (no raw content).
         for c in _FakeClient.calls:
-            assert c["headers"]["X-SHARK-Fin-Key"] in {"k1", "k2"}
-            assert c["json"]["event"] == "threat.detected"
+            assert json.loads(c["content"])["event"] == "threat.detected"
 
     @pytest.mark.asyncio
     async def test_inactive_subscriber_skipped(self, db_session):
-        db_session.add(WebhookSubscription(
-            url="https://off.soc/hook", institution="BNI",
-            min_severity="LOW", api_key="k3", active=False,
-        ))
+        db_session.add(
+            _sub("https://off.soc/hook", "BNI", "LOW", "k3", active=False)
+        )
         await db_session.commit()
 
         sent = await dispatch_webhooks(
             {"threat_id": "abc"}, "CRITICAL", db_session
         )
         assert sent == 0
+
+
+class TestDispatchSigning:
+    """The secret authenticates the alert; it must never travel with it."""
+
+    @pytest.mark.asyncio
+    async def test_secret_is_not_transmitted(self, db_session):
+        db_session.add(_sub("https://soc/hook", "BRI", "LOW", "super-secret-value"))
+        await db_session.commit()
+
+        await dispatch_webhooks({"threat_id": "abc"}, "CRITICAL", db_session)
+        call = _FakeClient.calls[0]
+        blob = json.dumps({"h": call["headers"]}) + (call["content"] or b"").decode()
+        assert "super-secret-value" not in blob
+        assert "X-SHARK-Fin-Key" not in call["headers"]
+
+    @pytest.mark.asyncio
+    async def test_signature_verifies_against_the_secret(self, db_session):
+        secret = "shared-signing-secret"
+        db_session.add(_sub("https://soc/hook", "BRI", "LOW", secret))
+        await db_session.commit()
+
+        await dispatch_webhooks({"threat_id": "abc"}, "CRITICAL", db_session)
+        call = _FakeClient.calls[0]
+        ts = call["headers"]["X-SHARK-Fin-Timestamp"]
+        expected = hmac.new(
+            secret.encode(), f"{ts}.".encode() + call["content"], hashlib.sha256
+        ).hexdigest()
+        assert call["headers"]["X-SHARK-Fin-Signature"] == f"sha256={expected}"
+
+    @pytest.mark.asyncio
+    async def test_signature_covers_the_body(self, db_session):
+        """A signature over a fixed string would authenticate any payload."""
+        secret = "shared-signing-secret"
+        db_session.add(_sub("https://soc/hook", "BRI", "LOW", secret))
+        await db_session.commit()
+
+        await dispatch_webhooks({"threat_id": "abc"}, "CRITICAL", db_session)
+        call = _FakeClient.calls[0]
+        ts = call["headers"]["X-SHARK-Fin-Timestamp"]
+        tampered = call["content"].replace(b"abc", b"xyz")
+        forged = hmac.new(
+            secret.encode(), f"{ts}.".encode() + tampered, hashlib.sha256
+        ).hexdigest()
+        assert call["headers"]["X-SHARK-Fin-Signature"] != f"sha256={forged}"
+
+    @pytest.mark.asyncio
+    async def test_unreadable_secret_skips_rather_than_sends_unsigned(
+        self, db_session
+    ):
+        # Simulates a rotated encryption key: the row survives but is unusable.
+        db_session.add(WebhookSubscription(
+            url="https://soc/hook", institution="BRI", min_severity="LOW",
+            secret_ciphertext="not-a-valid-fernet-token",
+        ))
+        await db_session.commit()
+
+        sent = await dispatch_webhooks({"threat_id": "abc"}, "CRITICAL", db_session)
+        assert sent == 0
+        assert _FakeClient.calls == []
