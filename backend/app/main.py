@@ -11,14 +11,19 @@ from app.models import audit as audit_model  # noqa: F401 — register table
 from app.models import webhook  # noqa: F401 — register table
 from app import cache
 from app.config import settings
-from app.database import init_db
 from app.scheduler import start_scheduler, stop_scheduler
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    """Startup / shutdown lifecycle hook."""
-    await init_db()
+    """Startup / shutdown lifecycle hook.
+
+    Schema is owned by Alembic (``alembic upgrade head``, run from the container
+    entrypoint) rather than created here. ``create_all`` cannot ALTER an existing
+    table, so it silently skips new columns on an existing database — which meant
+    a model change appeared to work locally and then failed at runtime against
+    any database that already had the table.
+    """
     start_scheduler()
     yield
     stop_scheduler()

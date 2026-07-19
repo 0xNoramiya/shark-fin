@@ -34,6 +34,11 @@ async def get_session() -> AsyncSession:  # type: ignore[misc]
 
 
 async def init_db() -> None:
-    """Create all tables (dev convenience — use Alembic in production)."""
+    """Create all tables directly from the models, skipping Alembic.
+
+    For tests and throwaway databases only. The application itself migrates with
+    ``alembic upgrade head``; this cannot ALTER existing tables, so running it
+    against a database that is already populated will not apply schema changes.
+    """
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)

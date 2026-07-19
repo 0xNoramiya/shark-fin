@@ -3,9 +3,15 @@ name: Backend Tests
 on:
   push:
     branches: [main]
-    paths: ['backend/**', '.github/workflows/backend-tests.yml']
+    paths:
+      - 'backend/**'
+      - 'frontend/src/api/demo-data.json'
+      - '.github/workflows/backend-tests.yml'
   pull_request:
-    paths: ['backend/**', '.github/workflows/backend-tests.yml']
+    paths:
+      - 'backend/**'
+      - 'frontend/src/api/demo-data.json'
+      - '.github/workflows/backend-tests.yml'
   workflow_dispatch:
 
 jobs:
@@ -40,8 +46,50 @@ jobs:
         working-directory: backend
         run: pip install -r requirements.txt
 
+      - name: Apply migrations
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql+asyncpg://siakfin:siakfin@localhost:5432/siakfin
+        run: alembic upgrade head
+
+      # Fails if a model was changed without a matching migration. The test
+      # suite builds its schema with create_all, so without this check the two
+      # can drift apart silently and only break on a real deployment.
+      - name: Check for model/migration drift
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql+asyncpg://siakfin:siakfin@localhost:5432/siakfin
+        run: alembic check
+
       - name: Run test suite
         working-directory: backend
         env:
           TEST_DATABASE_URL: postgresql+asyncpg://siakfin:siakfin@localhost:5432/siakfin
+          # Throwaway key: CI stores no real subscriber secrets. Registration
+          # refuses to run without one rather than falling back to plaintext.
+          WEBHOOK_SECRET_KEY: bdgms0T9tsAYcPWXiVACTClVWieQtgkWapUVGrCr61w=
         run: pytest -v
+
+      # Not a quality gate — the corpus is synthetic and self-written, so the
+      # score means little. This just keeps it runnable and visible in the log,
+      # since its worth is the bugs it catches, not the number it prints.
+      - name: Evaluate classifier against the labelled corpus
+        working-directory: backend
+        run: python -m scripts.eval_classifier
+
+      # demo-data.json is what Vercel and GitHub Pages actually serve. It is
+      # generated from the classifier, so a classifier change silently makes the
+      # public demo disagree with the code — which is precisely the drift this
+      # project just spent a rewrite removing.
+      - name: Check the public demo data is regenerated
+        working-directory: backend
+        env:
+          WEBHOOK_SECRET_KEY: bdgms0T9tsAYcPWXiVACTClVWieQtgkWapUVGrCr61w=
+        run: |
+          python -m scripts.export_demo_data ../frontend/src/api/demo-data.json
+          if ! git diff --exit-code -- ../frontend/src/api/demo-data.json; then
+            echo "::error::demo-data.json is stale. Regenerate it:"
+            echo "  docker compose exec backend python -m scripts.export_demo_data /app/demo-data.json"
+            echo "  docker compose cp backend:/app/demo-data.json frontend/src/api/demo-data.json"
+            exit 1
+          fi
