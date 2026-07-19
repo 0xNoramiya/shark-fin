@@ -108,8 +108,8 @@ termasuk audit end-to-end ke API, bundle demo publik, dan tabel Postgres.
   Kini `source_published_at` + `source_metadata` tersimpan, dan
   `/stats/summary` melaporkan median & p95 **hanya** atas baris yang sumbernya
   memberi waktu terbit — sisanya dilaporkan `unmeasurable`, bukan dihitung nol.
-  Catatan: `PROPOSAL-TAHAP-2.md:121` sudah mengklaim logging MTTD ada; klaim itu
-  tidak benar saat ditulis.
+  Catatan: dokumen proposal sempat mengklaim logging MTTD sudah ada padahal
+  belum. Klaim itu tidak benar saat ditulis, dan sudah dikoreksi.
 - **Alembic.** Skema sebelumnya dibuat `create_all`, yang tidak bisa `ALTER`
   tabel yang sudah ada — perubahan model gagal senyap. Kini migrasi dijalankan
   dari entrypoint, dengan `alembic check` di CI menangkap drift model/migrasi.

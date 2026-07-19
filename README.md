@@ -16,11 +16,11 @@
 
 ---
 
-## 📋 Dokumentasi Tahap 2 (Digdaya x Hackathon 2026)
+## 📋 Dokumentasi
 
-Proposal *2nd Submission* lengkap (mengikuti template resmi *Panduan Tahap 2*) beserta artefak pendukung tersedia di **[`docs/`](docs/README.md)**:
+[Arsitektur Sistem](docs/SYSTEM-ARCHITECTURE.md) · [Catatan Perbaikan](FIXES.md) · [Panduan Kodebase](CLAUDE.md)
 
-[Proposal Tahap 2](docs/PROPOSAL-TAHAP-2.md) · [Validasi Pasar](docs/MARKET-VALIDATION.md) · [Business Model Canvas](docs/BUSINESS-MODEL-CANVAS.md) · [Arsitektur Sistem](docs/SYSTEM-ARCHITECTURE.md) · [Pitch Deck Outline](docs/PITCH-DECK-OUTLINE.md) · [Progress Log](docs/PROGRESS-LOG.md)
+**Demo video:** https://youtu.be/7RoV3yaRrlw &nbsp;·&nbsp; **Demo live:** https://shark-fin-zeta.vercel.app/
 
 ## Masalah
 

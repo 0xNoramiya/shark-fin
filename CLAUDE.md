@@ -131,5 +131,16 @@ prompt.
 ## Configuration
 Settings load from `.env` via pydantic-settings (`app/config.py`), with `env_ignore_empty=True` so blank `.env` lines (e.g. `TELEGRAM_CHANNELS=`) fall back to defaults instead of failing to parse. Collector credentials (`TELEGRAM_*`, `GITHUB_TOKEN`, `GOOGLE_CSE_*`) are optional — unset ones disable that collector. `TELEGRAM_CHANNELS` is a comma-separated string parsed into a list; `API_KEYS` is comma-separated. `STORE_RAW_CONTENT` (default `false`) toggles hash-only storage. Demo API key: `sharkfin-demo-key-2026`.
 
-## Hackathon context (Stage 2)
-This repo is a submission to **Digdaya x Hackathon 2026 (PIDI)**, Problem Statement **PS1 — Cyber Security & Data Protection**. The Stage-2 strategy/proposal deliverables live in `docs/` (see `docs/README.md`): the official-template proposal, business model canvas, market validation, system architecture, pitch outline, and progress log. The source briefs are the root PDFs (`Proposal Tahap 1.pdf`, `Panduan Tahap 2.pdf`). When editing proposal docs: Bahasa Indonesia, respect the template word limits, and never claim a capability the code doesn't have.
+## Scope of this repository
+Code and technical documentation only. The competition deliverables — proposal
+answers, business docs, pitch deck, video script and production assets, research
+protocols — were moved out to a sibling directory (`../shark-fin-submission/`)
+so that what is published here is the product, not the paperwork around it.
+
+If a task asks you to edit proposal or business material, it is not in this
+repo. Ask where it lives rather than recreating it here.
+
+Two rules survive from that work and still apply to everything written here:
+Bahasa Indonesia for user-facing strings, and **never claim a capability the
+code does not have** — `FIXES.md` keeps a permanent "Belum diperbaiki" section
+for exactly this reason.

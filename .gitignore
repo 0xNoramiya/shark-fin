@@ -36,3 +36,11 @@ media/trailer/.qa/
 # Hackathon source-brief PDFs (input material) and Windows download sidecars
 /*.pdf
 *:Zone.Identifier
+
+# Submission artefacts live outside this repo (../shark-fin-submission/).
+# This repo publishes the product, not the paperwork.
+*.mp4
+*.srt
+*.pdf
+*.pdf:Zone.Identifier
+/media/
