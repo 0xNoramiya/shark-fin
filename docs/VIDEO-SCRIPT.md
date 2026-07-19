@@ -172,6 +172,8 @@ digulir cepat. Lalu satu baris git diff yang menunjukkan perbaikan kebocoran PII
 
 > Yang belum ada: pilot berjalan, pengguna berbayar, uji dengan pengguna nyata.
 > Kami mencari bank atau BPR untuk pilot pertama.
+>
+> SHARK-Fin. Tahu lebih dulu, lapor tepat waktu.
 
 ---
 
