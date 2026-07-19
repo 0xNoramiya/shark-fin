@@ -32,7 +32,7 @@ const CURSOR_KIT = () => {
   c.id = '__cur';
   c.innerHTML = `<svg width="28" height="28" viewBox="0 0 28 28">
     <path d="M5 3 L5 21 L10 16.5 L13.5 24 L17 22.5 L13.5 15.5 L20 15 Z"
-      fill="#fff" stroke="#0b1220" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+      fill="#0b1220" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
   Object.assign(c.style, {
     position: 'fixed', left: '0', top: '0', zIndex: '2147483647',
     pointerEvents: 'none', transform: 'translate(960px,540px)',
@@ -61,7 +61,7 @@ const CURSOR_KIT = () => {
     Object.assign(r.style, {
       position: 'fixed', left: (cx - 14) + 'px', top: (cy - 14) + 'px',
       width: '28px', height: '28px', borderRadius: '50%',
-      border: '2px solid rgba(56,189,248,.9)', zIndex: '2147483646',
+      border: '2px solid rgba(8,145,178,.95)', zIndex: '2147483646',
       pointerEvents: 'none', transition: 'all .45s ease-out',
     });
     document.body.appendChild(r);
@@ -112,9 +112,16 @@ async function clickHere(page) {
     behavior: 'allow', downloadPath: '/w/dl',
   });
 
+  // Record in the light theme. The dark one looks good on a monitor at night
+  // and washes out entirely on a projector, which is where this gets watched.
+  await page.goto(APP, { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => localStorage.setItem('sharkfin-theme', 'light'));
   await page.goto(`${APP}/dashboard`, { waitUntil: 'networkidle0' });
   await page.waitForFunction(() => document.querySelectorAll('ul li').length > 5,
     { timeout: 20000 });
+  await page.waitForFunction(
+    () => document.documentElement.getAttribute('data-theme') === 'light',
+    { timeout: 8000 });
   // Feed rows carry a "3 jam lalu" style relative time; let it settle so the
   // first frames are not mid-render.
   await sleep(1200);
@@ -234,8 +241,8 @@ async function clickHere(page) {
     // Browsers render text/plain in a small default face; scale it up so the
     // [BELUM RESMI] marker and the [ISI ...] placeholders are legible on video.
     await page.addStyleTag({ content: `
-      body{background:#0b1220;color:#e2e8f0;font-family:ui-monospace,monospace;
-           font-size:17px;line-height:1.75;padding:48px 64px;white-space:pre-wrap}` });
+      body{background:#ffffff;color:#0b1220;font-family:ui-monospace,monospace;
+           font-size:18px;line-height:1.8;padding:48px 72px;white-space:pre-wrap}` });
     await sleep(1500);
     await page.evaluate(() => window.scrollTo({ top: 420, behavior: 'smooth' }));
     await sleep(4000);

@@ -1,249 +1,257 @@
 1
-00:00:00,200 --> 00:00:02,394
+00:00:00,250 --> 00:00:02,305
 Tim 418. SHARK-Fin.
 
 2
-00:00:02,777 --> 00:00:05,216
+00:00:02,700 --> 00:00:04,848
 Bank tahu datanya bocor dari orang lain.
 
 3
-00:00:05,842 --> 00:00:07,955
-BRI Life. BPJS.
+00:00:05,574 --> 00:00:06,410
+BRI Life.
 
 4
-00:00:08,071 --> 00:00:09,128
-Paspor RI.
+00:00:06,863 --> 00:00:08,906
+BPJS. Paspor RI.
 
 5
-00:00:09,940 --> 00:00:11,542
+00:00:09,626 --> 00:00:11,158
 Semuanya terungkap orang luar.
 
 6
-00:00:11,751 --> 00:00:14,027
+00:00:11,878 --> 00:00:14,699
 SEOJK memberi 24 jam.
 
 7
-00:00:14,631 --> 00:00:18,938
+00:00:15,326 --> 00:00:19,274
 Rata-rata kebocoran ketahuan
 setelah 168 hari.
 
 8
-00:00:19,882 --> 00:00:24,073
+00:00:20,214 --> 00:00:23,035
 SHARK-Fin memantau Telegram,
-paste site, GitHub, dan
+paste site, GitHub,
 
 9
-00:00:24,073 --> 00:00:26,929
-Google untuk data keuangan
+00:00:23,035 --> 00:00:25,706
+dan Google untuk data keuangan
 Indonesia yang bocor.
 
 10
-00:00:28,044 --> 00:00:31,608
+00:00:26,425 --> 00:00:29,258
 Analis membuka dashboard,
-temuan sudah terurut skor
+temuan sudah terurut
 
 11
-00:00:31,608 --> 00:00:36,182
-risiko, lalu satu tombol menyiapkan
-draft notifikasi OJK.
+00:00:29,258 --> 00:00:32,753
+skor risiko, lalu satu
+tombol menyiapkan draft
 
 12
-00:00:37,209 --> 00:00:38,962
-Skornya deterministik.
+00:00:32,753 --> 00:00:35,075
+notifikasi OJK.
 
 13
-00:00:39,775 --> 00:00:43,769
-Kartu divalidasi Luhn, NIK
-dicek tanggal dan provinsi,
+00:00:36,004 --> 00:00:37,258
+Skornya deterministik.
 
 14
-00:00:43,769 --> 00:00:45,626
-NPWP pakai checksum.
+00:00:38,105 --> 00:00:41,530
+Kartu divalidasi Luhn,
+NIK dicek tanggal dan
 
 15
-00:00:46,067 --> 00:00:48,169
-Tidak lolos, tidak dilaporkan.
+00:00:41,530 --> 00:00:44,270
+provinsi, NPWP pakai checksum.
 
 16
-00:00:49,207 --> 00:00:50,333
-Nilainya satu:
+00:00:44,897 --> 00:00:47,707
+Tidak lolos, tidak dilaporkan.
 
 17
-00:00:51,030 --> 00:00:54,223
-jam kepatuhan mulai saat
-konten muncul, bukan saat
+00:00:48,633 --> 00:00:49,655
+Nilainya satu:
 
 18
-00:00:54,223 --> 00:00:55,418
-orang luar memberi tahu.
+00:00:50,049 --> 00:00:52,929
+jam kepatuhan mulai saat
+konten muncul, bukan
 
 19
-00:00:56,231 --> 00:00:58,727
-Untuk bank, BPR, dan fintech.
+00:00:52,929 --> 00:00:54,403
+saat orang luar memberi tahu.
 
 20
-00:00:59,768 --> 00:01:01,916
-Prototipenya jalan dan bisa dicoba.
+00:00:54,937 --> 00:00:57,364
+Untuk bank, BPR, dan fintech.
 
 21
-00:01:02,520 --> 00:01:04,226
-Kami mencari mitra pilot.
+00:00:58,310 --> 00:01:00,249
+Prototipenya jalan dan bisa dicoba.
 
 22
-00:01:05,261 --> 00:01:06,561
-Satu kasus utuh:
+00:01:00,969 --> 00:01:02,397
+Kami mencari mitra pilot.
 
 23
-00:01:07,513 --> 00:01:10,880
+00:01:05,837 --> 00:01:07,021
+Satu kasus utuh:
+
+24
+00:01:07,741 --> 00:01:10,620
 dari temuan muncul sampai
 draft laporan OJK jadi.
 
-24
-00:01:12,530 --> 00:01:13,459
+25
+00:01:11,870 --> 00:01:12,880
 Ini feed-nya.
 
-25
-00:01:13,714 --> 00:01:17,197
-Setiap baris satu temuan, sudah
-diberi skor nol sampai
-
 26
-00:01:17,197 --> 00:01:18,765
-seratus dan diurutkan.
+00:01:13,333 --> 00:01:16,607
+Setiap baris satu temuan,
+sudah diberi skor nol
 
 27
-00:01:19,519 --> 00:01:21,458
-Saya saring yang kritis saja.
+00:01:16,607 --> 00:01:18,476
+sampai seratus dan diurutkan.
 
 28
-00:01:22,224 --> 00:01:24,082
-Yang teratas kena skor penuh.
+00:01:19,324 --> 00:01:21,088
+Saya saring yang kritis saja.
 
 29
-00:01:24,976 --> 00:01:26,067
-Buka detailnya.
+00:01:21,425 --> 00:01:23,074
+Yang teratas kena skor penuh.
 
 30
-00:01:26,961 --> 00:01:29,248
-Isi aslinya tidak pernah ditampilkan.
+00:01:23,608 --> 00:01:24,699
+Buka detailnya.
 
 31
-00:01:30,293 --> 00:01:33,916
+00:01:25,419 --> 00:01:27,671
+Isi aslinya tidak pernah ditampilkan.
+
+32
+00:01:28,298 --> 00:01:31,514
 Yang muncul cuma pratinjau
 yang sudah diredaksi,
 
-32
-00:01:33,916 --> 00:01:36,377
+33
+00:01:31,514 --> 00:01:34,080
 ditambah daftar entitas yang terdeteksi:
 
-33
-00:01:36,737 --> 00:01:39,651
+34
+00:01:34,614 --> 00:01:37,714
 nomor kartu, NIK, kredensial.
 
-34
-00:01:40,870 --> 00:01:43,738
-Di bawahnya ada faktor pembentuk skornya.
-
 35
-00:01:44,504 --> 00:01:48,150
+00:01:38,433 --> 00:01:41,069
+Di bawahnya ada faktor
+pembentuk skornya.
+
+36
+00:01:41,916 --> 00:01:45,539
 Jadi analis bisa memeriksa alasannya,
 bukan disuruh percaya.
 
-36
-00:01:49,369 --> 00:01:51,087
+37
+00:01:46,386 --> 00:01:48,070
 Saya tandai terverifikasi.
 
-37
-00:01:51,389 --> 00:01:53,316
-Perubahannya masuk audit log.
-
 38
-00:01:53,920 --> 00:01:54,942
-Lalu tombol ini.
+00:01:48,604 --> 00:01:52,169
+Perubahannya masuk audit
+log. Lalu tombol ini.
 
 39
-00:01:55,267 --> 00:01:57,345
+00:01:52,795 --> 00:01:54,955
 Siapkan draft notifikasi OJK.
 
 40
-00:01:57,496 --> 00:01:58,831
+00:01:55,094 --> 00:01:56,313
 Dan inilah hasilnya.
 
 41
-00:02:00,471 --> 00:02:01,551
+00:01:57,757 --> 00:01:58,814
 Di belakangnya:
 
 42
-00:02:01,795 --> 00:02:05,498
-konten di-hash, dicek duplikat,
-delapan tipe entitas
+00:01:58,953 --> 00:02:01,995
+konten di-hash, dicek
+duplikat, delapan tipe
 
 43
-00:02:05,498 --> 00:02:06,926
-divalidasi algoritmik.
+00:02:01,995 --> 00:02:03,910
+entitas divalidasi algoritmik.
 
 44
-00:02:07,611 --> 00:02:10,490
-Semua yang keluar lewat satu fungsi redaksi.
+00:02:04,363 --> 00:02:07,057
+Semua yang keluar lewat
+satu fungsi redaksi.
 
 45
-00:02:11,291 --> 00:02:15,111
+00:02:07,684 --> 00:02:11,155
 LLM kami pakai untuk menilai
-bentuk blok yang regex
+bentuk blok yang
 
 46
-00:02:15,111 --> 00:02:16,353
-tak bisa pegang.
+00:02:11,155 --> 00:02:12,757
+regex tak bisa pegang.
 
 47
-00:02:17,143 --> 00:02:20,486
+00:02:13,384 --> 00:02:16,159
 Modelnya tidak pernah melihat
-data mentah, dan tidak
+data mentah, dan
 
 48
-00:02:20,486 --> 00:02:21,903
-bisa mengubah skor.
+00:02:16,159 --> 00:02:17,529
+tidak bisa mengubah skor.
 
 49
-00:02:22,286 --> 00:02:24,851
-Keputusan melapor tetap di tangan manusia.
+00:02:17,819 --> 00:02:20,048
+Keputusan melapor tetap
+di tangan manusia.
 
 50
-00:02:25,895 --> 00:02:27,648
+00:02:21,092 --> 00:02:22,671
 Validasi terkuat kami:
 
 51
-00:02:28,345 --> 00:02:29,599
+00:02:23,205 --> 00:02:24,389
 menguji diri sendiri.
 
 52
-00:02:30,411 --> 00:02:33,546
-Kami jalankan data demo lewat
-pipeline sendiri dan
+00:02:24,842 --> 00:02:27,454
+Kami jalankan data demo
+lewat pipeline sendiri
 
 53
-00:02:33,546 --> 00:02:35,752
-menemukan tujuh bug nyata.
+00:02:27,454 --> 00:02:29,312
+dan menemukan tujuh bug nyata.
 
 54
-00:02:36,704 --> 00:02:40,164
+00:02:30,032 --> 00:02:33,375
 Salah satunya endpoint publik yang
 menerbitkan ulang password.
 
 55
-00:02:40,976 --> 00:02:44,007
+00:02:34,095 --> 00:02:36,974
 Dari 103 tes jadi 317.
 
 56
-00:02:44,850 --> 00:02:45,988
+00:02:37,901 --> 00:02:38,888
 Yang belum ada:
 
 57
-00:02:46,371 --> 00:02:51,282
-pilot berjalan, pengguna berbayar,
-uji dengan pengguna nyata.
+00:02:39,225 --> 00:02:42,475
+pilot berjalan, pengguna
+berbayar, uji dengan
 
 58
-00:02:52,396 --> 00:02:55,949
+00:02:42,475 --> 00:02:43,543
+pengguna nyata.
+
+59
+00:02:44,391 --> 00:02:47,468
 Kami mencari bank atau
 BPR untuk pilot pertama.
