@@ -5,16 +5,20 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
-from datetime import datetime, timezone
 from typing import AsyncIterator
 
 import httpx
 
 from app.collectors.base import BaseCollector, RawIntel
 from app.config import settings
+from app.enrichment.queries import generate_queries
 
 logger = logging.getLogger(__name__)
 
+# The baseline list, and the floor the collector falls back to. Sellers rotate
+# slang faster than a hand-maintained list follows, which is what the generated
+# queries are for — but a bad generation round must never shrink coverage below
+# this.
 DORKS = [
     '"NIK" "NPWP" "rekening" filetype:txt',
     '"nomor kartu" "cvv" "expired" indonesia',
@@ -41,8 +45,16 @@ class GoogleDorkCollector(BaseCollector):
             )
             return
 
+        # Generated queries are appended, never substituted, and each one has
+        # already passed the operator allowlist in enrichment/guard.py. With
+        # the enrichment layer off this is a no-op and the static list runs
+        # exactly as before.
+        queries = list(DORKS) + await generate_queries(
+            DORKS, count=5, source="Google Custom Search"
+        )
+
         async with httpx.AsyncClient(timeout=15.0) as client:
-            for dork in DORKS:
+            for dork in queries:
                 try:
                     resp = await client.get(
                         "https://www.googleapis.com/customsearch/v1",
@@ -82,7 +94,9 @@ class GoogleDorkCollector(BaseCollector):
                             source_url=link,
                             content=content,
                             source_type="GOOGLE_DORK",
-                            posted_at=datetime.now(timezone.utc),
+                            # Custom Search returns no publication time, so this
+                            # source can never contribute a measured MTTD.
+                            posted_at=None,
                             metadata={
                                 "title": title,
                                 "snippet": snippet,

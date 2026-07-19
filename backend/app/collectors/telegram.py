@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, timezone
+from datetime import timezone
 from typing import AsyncIterator
 
 from telethon import TelegramClient
@@ -22,14 +22,10 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 
-# Default Indonesian financial threat channels (plausible dummies, configurable)
-DEFAULT_CHANNELS = [
-    "indo_leak_alert",
-    "id_data_breach",
-    "findata_id",
-    "cc_dump_indo",
-    "bank_leak_idn",
-]
+# These names are invented placeholders, not real channels — they will fail to
+# resolve and the collector will yield nothing. Set TELEGRAM_CHANNELS to real
+# public channel handles for any run whose output is going to be reported.
+DEFAULT_CHANNELS: list[str] = []
 
 # Maximum number of messages to fetch per channel per poll
 MAX_MESSAGES_PER_POLL = 100
@@ -66,6 +62,13 @@ class TelegramCollector(BaseCollector):
 
     async def collect(self) -> AsyncIterator[RawIntel]:
         """Poll all configured channels and yield new messages."""
+        if not self._channels:
+            logger.warning(
+                "Telegram collector has no channels — set TELEGRAM_CHANNELS "
+                "(comma-separated public channel handles). Skipping."
+            )
+            return
+
         try:
             client = await self._get_client()
         except RuntimeError as exc:
@@ -123,7 +126,7 @@ class TelegramCollector(BaseCollector):
                 source_url=f"https://t.me/{channel}/{msg.id}",
                 content=msg.text,
                 source_type="TELEGRAM",
-                posted_at=posted or datetime.now(timezone.utc),
+                posted_at=posted,
                 metadata={
                     "channel": channel,
                     "message_id": msg.id,

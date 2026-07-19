@@ -68,17 +68,36 @@ class PasteSiteCollector(BaseCollector):
                 params={"limit": MAX_PASTES_PER_POLL},
             )
             resp.raise_for_status()
-            data = resp.json()
-            if isinstance(data, list):
-                return data
-            logger.warning("Unexpected paste list format: %s", type(data))
-            return []
         except httpx.HTTPStatusError as e:
             logger.warning("Pastebin API error: %s", e.response.status_code)
             return []
-        except Exception:
+        except httpx.HTTPError:
             logger.exception("Failed to fetch paste list")
             return []
+
+        # The scraping API is gated behind a PRO account with the caller's IP
+        # allowlisted. An ineligible caller still gets HTTP 200 — the refusal
+        # arrives as a plain-text body, so raise_for_status() passes and only
+        # the JSON decode fails. Detect that explicitly: silently returning []
+        # here is what made this collector look operational while yielding
+        # nothing, for every run, forever.
+        try:
+            data = resp.json()
+        except ValueError:
+            body = resp.text.strip()[:200]
+            logger.error(
+                "Pastebin scraping API refused the request (HTTP 200, non-JSON "
+                "body: %r). This endpoint requires a PRO account with this "
+                "host's IP allowlisted at pastebin.com/doc_scraping_api. The "
+                "paste collector yields nothing until that is configured.",
+                body,
+            )
+            return []
+
+        if isinstance(data, list):
+            return data
+        logger.warning("Unexpected paste list format: %s", type(data))
+        return []
 
     async def _process_paste(
         self, client: httpx.AsyncClient, meta: dict
