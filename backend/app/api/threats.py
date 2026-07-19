@@ -35,6 +35,11 @@ class ThreatResponse(BaseModel):
     severity: Severity
     status: ThreatStatus
     institution_tags: Optional[List[str]] = None
+    # Advisory model output. Kept as a sibling of risk_score rather than folded
+    # into it so a client can always tell which parts of a finding were decided
+    # deterministically and which were suggested.
+    enrichment: dict = {}
+    needs_human_review: bool = False
     created_at: datetime
     updated_at: datetime
 

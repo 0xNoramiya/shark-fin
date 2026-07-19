@@ -10,7 +10,7 @@ const SEV_VAR = {
   LOW: { bg: '--sev-rendah-bg', color: '--sev-rendah-text', border: '--sev-rendah-bdr' },
 }
 const STATUS_LABEL = { NEW: 'Baru', VERIFIED: 'Terverifikasi', MITIGATED: 'Dimitigasi', FALSE_POSITIVE: 'Positif Palsu' }
-const SRC_LABEL = { TELEGRAM: 'Telegram', PASTE: 'Paste Site', GITHUB: 'GitHub', HIBP: 'HIBP', GOOGLE_DORK: 'Google Dork' }
+const SRC_LABEL = { TELEGRAM: 'Telegram', PASTE: 'Paste Site', GITHUB: 'GitHub', GOOGLE_DORK: 'Google Dork' }
 const ENTITY_LABEL = { CREDIT_CARD: 'Kartu Kredit', NIK: 'NIK', NPWP: 'NPWP', CREDENTIAL: 'Kredensial', ACCOUNT_NUMBER: 'No. Rekening', CVV: 'CVV', BANK_NAME: 'Nama Bank', BANKING_KEYWORD: 'Keyword' }
 const ENTITY_PLAIN = { CREDIT_CARD: 'nomor kartu kredit', NIK: 'Nomor Induk Kependudukan (NIK)', NPWP: 'Nomor Pokok Wajib Pajak (NPWP)', CREDENTIAL: 'kredensial akses', ACCOUNT_NUMBER: 'nomor rekening bank', CVV: 'kode keamanan kartu' }
 const REKOMENDASI = {

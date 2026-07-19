@@ -16,23 +16,24 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.classifier.patterns import redact
 from app.database import Base
-
-import re
 
 
 def mask_sensitive(text: str) -> str:
-    """Mask PII/financial data in text for safe storage and display."""
-    # Credit card: keep first 4 + last 4
-    text = re.sub(r'\b(\d{4})\d{8,12}(\d{4})\b', r'\1 •••• •••• \2', text)
-    # NIK: keep first 6 + last 2
-    text = re.sub(r'\b(\d{6})\d{8}(\d{2})\b', r'\1••••••••\2', text)
-    # Passwords
-    text = re.sub(
-        r'(password|passwd|pwd|pin|secret)\s*[:=]\s*\S+',
-        r'\1: [TERSEMBUNYI]', text, flags=re.IGNORECASE
-    )
-    # Truncate
+    """Redact PII/financial data and truncate for safe storage and display.
+
+    Delegates to the classifier's ``redact`` so there is one redaction rule set
+    rather than two. This function previously carried its own weaker copy that
+    understood only labelled secrets and bare card/NIK digits, which let
+    unlabelled combolist records through intact — and because the preview is
+    what STORE_RAW_CONTENT persists, that copy defeated the data-minimisation
+    guarantee it was written to provide.
+
+    Redaction runs before truncation: truncating first would leave a secret
+    inside the first 200 characters untouched.
+    """
+    text = redact(text)
     return text[:200] + ('...' if len(text) > 200 else '')
 
 
@@ -44,7 +45,6 @@ class SourceType(str, enum.Enum):
     TELEGRAM = "TELEGRAM"
     PASTE = "PASTE"
     GITHUB = "GITHUB"
-    HIBP = "HIBP"
     GOOGLE_DORK = "GOOGLE_DORK"
 
 
@@ -139,7 +139,38 @@ class Threat(Base):
         comment="Financial institutions referenced (e.g. BRI, BCA)",
     )
 
+    # Provenance
+    source_metadata: Mapped[dict] = mapped_column(
+        JSONB, default=dict,
+        comment="Collector-supplied context (repo/path, channel, paste key)",
+    )
+
+    # Advisory LLM output. Deliberately kept out of risk_score/severity: those
+    # stay deterministic and explainable, which is the property a regulator can
+    # be asked to accept. Anything in here is a suggestion to an analyst and
+    # carries the prompt version that produced it, so a past output can always
+    # be traced to the instructions behind it.
+    enrichment: Mapped[dict] = mapped_column(
+        JSONB, default=dict,
+        comment="Advisory model output (analyst brief, shape adjudication)",
+    )
+    needs_human_review: Mapped[bool] = mapped_column(
+        default=False, nullable=False, index=True,
+        comment=(
+            "Set when a finding reached the queue on model judgement rather "
+            "than a deterministic detection — an analyst must confirm it."
+        ),
+    )
+
     # Timestamps
+    source_published_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True,
+        comment=(
+            "Publication time at the source. NULL when the source exposes none "
+            "(e.g. Google CSE), which is why MTTD is reported over non-NULL "
+            "rows only: MTTD = created_at - source_published_at."
+        ),
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

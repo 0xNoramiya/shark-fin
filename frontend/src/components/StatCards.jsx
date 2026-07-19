@@ -10,7 +10,7 @@ function DatabaseIcon() { return <Icon><ellipse cx="12" cy="6" rx="8" ry="3" str
 function BuildingIcon() { return <Icon><rect x="4" y="3" width="16" height="19" rx="1" stroke="currentColor" strokeWidth="1.2" fill="none" /><rect x="8" y="7" width="2.5" height="2.5" rx="0.5" fill="currentColor" opacity="0.5" /><rect x="13.5" y="7" width="2.5" height="2.5" rx="0.5" fill="currentColor" opacity="0.5" /><rect x="8" y="12" width="2.5" height="2.5" rx="0.5" fill="currentColor" opacity="0.5" /><rect x="13.5" y="12" width="2.5" height="2.5" rx="0.5" fill="currentColor" opacity="0.5" /><rect x="10" y="17" width="4" height="5" rx="0.5" fill="currentColor" opacity="0.5" /></Icon> }
 function CheckIcon() { return <Icon><circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.2" fill="none" /><path d="M8 12 L11 15 L16 9" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" fill="none" /></Icon> }
 
-function formatExposed(n) {
+function formatCount(n) {
   if (n >= 1000000) return `${(n / 1000000).toFixed(1)}jt`
   if (n >= 1000) return `${Math.round(n / 1000)}rb`
   return String(n)
@@ -32,16 +32,22 @@ export default function StatCards() {
   }
 
   const active = (stats.by_status?.NEW || 0) + (stats.by_status?.VERIFIED || 0) + (statBoost?.active || 0)
-  const exposed = (stats.total_records_exposed_estimate || 0) + (statBoost?.exposed || 0)
+  const entities = (stats.total_entities_detected || 0) + (statBoost?.exposed || 0)
   const mitigated = stats.by_status?.MITIGATED || 0
+  const falsePositive = stats.by_status?.FALSE_POSITIVE || 0
   const institutions = stats.institutions_mentioned?.length || 0
+  const activeSources = Object.values(stats.by_source || {}).filter(n => n > 0).length
+  const critical = stats.by_severity?.CRITICAL || 0
 
+  // Every sub-label below is derived from the response. They previously held
+  // hardcoded strings ('+3 dalam 24 jam terakhir', 'dari 18 sumber aktif')
+  // that rendered as if they were computed.
   const cards = [
-    { label: 'Ancaman Aktif', value: active, trend: '\u2191 +3 dalam 24 jam terakhir', icon: <ShieldIcon />,
+    { label: 'Ancaman Aktif', value: active, trend: `${critical} kritis dari ${stats.total_threats || 0} total temuan`, icon: <ShieldIcon />,
       leftBorder: active > 10 ? '3px solid var(--sev-kritis-bar)' : undefined, flash: statBoost?.active },
-    { label: 'Estimasi Record Bocor', value: formatExposed(exposed), trend: 'dari 18 sumber aktif', icon: <DatabaseIcon />, flash: statBoost?.exposed },
-    { label: 'Lembaga Terekspos', value: institutions, trend: 'bank, fintech, e-wallet', icon: <BuildingIcon /> },
-    { label: 'Sudah Dimitigasi', value: mitigated, trend: '\u2193 3 insiden diselesaikan', icon: <CheckIcon />,
+    { label: 'Entitas Terdeteksi', value: formatCount(entities), trend: `dari ${activeSources} sumber aktif`, icon: <DatabaseIcon />, flash: statBoost?.exposed },
+    { label: 'Lembaga Terekspos', value: institutions, trend: institutions ? stats.institutions_mentioned.slice(0, 3).join(', ').toLowerCase() : 'belum ada', icon: <BuildingIcon /> },
+    { label: 'Sudah Dimitigasi', value: mitigated, trend: `${falsePositive} ditandai false positive`, icon: <CheckIcon />,
       leftBorder: '3px solid var(--sev-rendah-bar)' },
   ]
 

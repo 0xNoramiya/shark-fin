@@ -9,7 +9,7 @@ const SEV_VAR = {
   MEDIUM: { bg: '--sev-sedang-bg', color: '--sev-sedang-text', border: '--sev-sedang-bdr', left: '--sev-sedang-bar', score: '--sev-sedang-text' },
   LOW: { bg: '--sev-rendah-bg', color: '--sev-rendah-text', border: '--sev-rendah-bdr', left: '--sev-rendah-bar', score: '--sev-rendah-text' },
 }
-const SRC_LABEL = { TELEGRAM: 'Telegram', PASTE: 'Paste', GITHUB: 'GitHub', HIBP: 'HIBP', GOOGLE_DORK: 'Google Dork' }
+const SRC_LABEL = { TELEGRAM: 'Telegram', PASTE: 'Paste', GITHUB: 'GitHub', GOOGLE_DORK: 'Google Dork' }
 
 function timeAgo(iso) {
   const diff = Date.now() - new Date(iso).getTime(), m = Math.floor(diff / 60000)
@@ -30,9 +30,21 @@ export default function ThreatFeed({ onSelect }) {
   const { data, isLoading } = useThreats(filters)
   const { demoThreat } = useContext(DemoContext)
 
+  // Search the fields the API actually returns. This filtered on `raw_content`,
+  // which the API deliberately never exposes — so every term that was not an
+  // institution tag or a URL silently matched nothing.
   let threats = (data?.items || []).filter(t => {
-    if (!search) return true; const s = search.toLowerCase()
-    return (t.raw_content || '').toLowerCase().includes(s) || (t.institution_tags || []).some(tag => tag.toLowerCase().includes(s)) || (t.source_url || '').toLowerCase().includes(s)
+    if (!search) return true
+    const s = search.toLowerCase()
+    return (
+      (t.content_preview || '').toLowerCase().includes(s) ||
+      (t.institution_tags || []).some(tag => tag.toLowerCase().includes(s)) ||
+      (t.source_url || '').toLowerCase().includes(s) ||
+      (t.source_type || '').toLowerCase().includes(s) ||
+      (t.detected_entities?.entities || []).some(e =>
+        (e.type || '').toLowerCase().includes(s)
+      )
+    )
   })
   if (demoThreat) threats = [demoThreat, ...threats]
 

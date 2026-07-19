@@ -34,7 +34,6 @@ _SRC_ID = {
     "TELEGRAM": "Telegram (kanal publik)",
     "PASTE": "Paste site (Pastebin/Rentry)",
     "GITHUB": "Repositori GitHub publik",
-    "HIBP": "HaveIBeenPwned",
     "GOOGLE_DORK": "Google Custom Search (dork)",
 }
 

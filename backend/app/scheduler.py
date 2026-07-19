@@ -6,23 +6,20 @@ Orchestrates collectors → classifier → scorer → dedup → DB persistence.
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from sqlalchemy import select
 
 from app.classifier.dedup import content_hash
-from app.classifier.patterns import EntityType, PatternScanner
-from app.classifier.scorer import RiskScorer
 from app import cache
-from app.config import settings
 from app.database import async_session
 from app.models.threat import SourceType, Threat
+from app.pipeline import adjudicate_undetected, classify, enrich
 from app.services.webhook import dispatch_webhooks
 
 logger = logging.getLogger(__name__)
 
-scanner = PatternScanner()
-scorer = RiskScorer()
 scheduler = AsyncIOScheduler()
 
 # Map collector source_type strings to ORM enum
@@ -30,16 +27,57 @@ _SOURCE_MAP: dict[str, SourceType] = {
     "TELEGRAM": SourceType.TELEGRAM,
     "PASTE": SourceType.PASTE,
     "GITHUB": SourceType.GITHUB,
-    "HIBP": SourceType.HIBP,
     "GOOGLE_DORK": SourceType.GOOGLE_DORK,
 }
+
+
+async def _process_provisional(
+    session,
+    source_type_str: str,
+    source_url: str,
+    content: str,
+    h: str,
+    posted_at: datetime | None,
+    metadata: dict,
+) -> None:
+    """Persist a model-flagged candidate for human confirmation.
+
+    No webhook is dispatched. Waking a SOC at 3am on a model's guess is how a
+    tool teaches its users to ignore it, so provisional findings wait in the
+    dashboard for an analyst instead of pushing themselves at one.
+    """
+    provisional = await adjudicate_undetected(content)
+    if provisional is None:
+        return
+
+    threat = Threat(
+        source_type=_SOURCE_MAP.get(source_type_str, SourceType.PASTE),
+        source_url=source_url,
+        raw_content=provisional.stored_raw,
+        content_preview=provisional.preview,
+        # No entities: the scanner genuinely found none, and claiming otherwise
+        # would put an unverified count in front of an analyst.
+        detected_entities={"entities": [], "count": 0},
+        content_hash=h,
+        risk_score=provisional.risk_score,
+        severity=provisional.severity,
+        institution_tags=None,
+        source_metadata=metadata or {},
+        source_published_at=posted_at,
+        enrichment=provisional.enrichment,
+        needs_human_review=True,
+    )
+    session.add(threat)
+    await session.commit()
+    await cache.remember(h)
+    logger.info("Queued provisional finding for review from %s", source_url)
 
 
 async def _process_intel(
     source_type_str: str,
     source_url: str,
     content: str,
-    posted_at: object,
+    posted_at: datetime | None,
     metadata: dict,
 ) -> None:
     """Classify, score, deduplicate, and persist a single intel item."""
@@ -56,69 +94,47 @@ async def _process_intel(
             await cache.remember(h)
             return
 
-        # Classify
-        entities = scanner.scan(content)
-        if not entities:
-            return
-
-        # Score
-        risk = scorer.score(
-            entities,
-            record_count=len(entities),
-            posted_at=posted_at if hasattr(posted_at, "tzinfo") else None,
+        result = classify(
+            content,
+            posted_at=posted_at,
             source_label=source_type_str.lower(),
         )
-
-        # Extract institution tags from detected bank names
-        institution_tags = list({
-            e.matched_value.upper()
-            for e in entities
-            if e.pattern_type == EntityType.BANK_NAME
-        }) or None
-
-        # Map to ORM severity enum (from models, not scorer)
-        from app.models.threat import Severity as ModelSeverity
-        severity_map = {
-            "LOW": ModelSeverity.LOW,
-            "MEDIUM": ModelSeverity.MEDIUM,
-            "HIGH": ModelSeverity.HIGH,
-            "CRITICAL": ModelSeverity.CRITICAL,
-        }
-
-        from app.models.threat import mask_sensitive
-        preview = mask_sensitive(content)
-
-        # UU PDP data minimisation: when STORE_RAW_CONTENT is disabled we never
-        # persist the original text — only the masked preview survives storage.
-        stored_raw = content if settings.STORE_RAW_CONTENT else preview
-
-        # Per-type entity counts for the alert payload (no sensitive values).
-        entity_counts: dict[str, int] = {}
-        for e in entities:
-            entity_counts[e.pattern_type.value] = (
-                entity_counts.get(e.pattern_type.value, 0) + 1
+        if result is None:
+            # Nothing the scanner can anchor on. Before dropping it, let the
+            # adjudicator look at the block's *shape* — bare-username
+            # combolists are a real leak format with no verifiable entity in
+            # them. Anything it surfaces is flagged for human confirmation and
+            # never treated as detected.
+            await _process_provisional(
+                session, source_type_str, source_url, content, h, posted_at, metadata
             )
+            return
+
+        enrichment = await enrich(result, source_label=source_type_str.lower())
 
         threat = Threat(
             source_type=_SOURCE_MAP.get(source_type_str, SourceType.PASTE),
             source_url=source_url,
-            raw_content=stored_raw,
-            content_preview=preview,
+            raw_content=result.stored_raw,
+            content_preview=result.preview,
             detected_entities={
-                "entities": [e.to_dict() for e in entities],
-                "count": len(entities),
+                "entities": [e.to_dict() for e in result.entities],
+                "count": len(result.entities),
             },
             content_hash=h,
-            risk_score=risk.score,
-            severity=severity_map[risk.severity.value],
-            institution_tags=institution_tags,
+            risk_score=result.risk.score,
+            severity=result.severity,
+            institution_tags=result.institution_tags,
+            source_metadata=metadata or {},
+            source_published_at=posted_at,
+            enrichment=enrichment,
         )
         session.add(threat)
         await session.commit()
         await cache.remember(h)
         logger.info(
             "Saved threat score=%d severity=%s from %s",
-            risk.score, risk.severity.value, source_url,
+            result.risk.score, result.risk.severity.value, source_url,
         )
 
         # Fire alerts to matching webhook subscribers. Best-effort: a webhook
@@ -127,15 +143,15 @@ async def _process_intel(
             await dispatch_webhooks(
                 {
                     "threat_id": str(threat.id),
-                    "severity": risk.severity.value,
-                    "risk_score": risk.score,
+                    "severity": result.risk.severity.value,
+                    "risk_score": result.risk.score,
                     "source_type": threat.source_type.value,
                     "source_url": source_url,
-                    "institution_tags": institution_tags,
-                    "content_preview": preview,
-                    "entity_counts": entity_counts,
+                    "institution_tags": result.institution_tags,
+                    "content_preview": result.preview,
+                    "entity_counts": result.entity_counts,
                 },
-                risk.severity.value,
+                result.risk.severity.value,
                 session,
             )
         except Exception:
