@@ -49,17 +49,25 @@ SOURCE_CREDIBILITY: dict[str, float] = {
     "telegram":      1.2,
     "paste":         1.0,
     "github":        0.8,
-    "hibp":          1.1,
     "google_dork":   0.9,
 }
 
 
 def _volume_multiplier(record_count: int) -> tuple[float, str | None]:
-    """Return (multiplier, factor_label) based on record volume."""
-    if record_count >= 1000:
-        return 2.0, f"volume_extreme ({record_count} records)"
+    """Return (multiplier, factor_label) based on record volume.
+
+    The tiers span four orders of magnitude because leak sizes do. A flat
+    ">=1000 -> 2.0" ceiling scored a 3.000-record leak identically to a 240.000
+    -record dump, collapsing exactly the distinction that drives severity.
+    """
+    if record_count >= 100_000:
+        return 2.0, f"volume_massive ({record_count} records)"
+    if record_count >= 10_000:
+        return 1.7, f"volume_extreme ({record_count} records)"
+    if record_count >= 1_000:
+        return 1.4, f"volume_high ({record_count} records)"
     if record_count >= 100:
-        return 1.5, f"volume_high ({record_count} records)"
+        return 1.2, f"volume_moderate ({record_count} records)"
     return 1.0, None
 
 

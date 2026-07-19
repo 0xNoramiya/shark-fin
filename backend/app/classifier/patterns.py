@@ -60,11 +60,130 @@ class IndonesianFinancialEntity:
 # Helpers
 # ─────────────────────────────────────────────
 
+_CONTEXT_MAX = 240
+
+
 def _context_window(text: str, start: int, end: int, size: int = 50) -> str:
-    """Return *size* chars around the match, clamped to text boundaries."""
+    """Return redacted context around the match.
+
+    The window tells an analyst *why* something matched, so it is kept — but it
+    is redacted, because it ships inside every entity over an unauthenticated
+    endpoint. Returning it raw meant each carefully-masked value travelled
+    beside the unmasked source text it came from.
+
+    The window is snapped outward to whole lines *before* redacting. Redaction
+    of positional records (`email|password`) is line-anchored, so a window that
+    begins mid-line hides the start of a record from those rules and leaves the
+    secret on it intact — a window opening at `@company.co.id|Hunter2|...` has
+    lost the local part that makes it recognisable as a credential row, so
+    nothing matches and the password survives.
+    """
     ctx_start = max(0, start - size)
     ctx_end = min(len(text), end + size)
-    return text[ctx_start:ctx_end]
+    line_start = text.rfind("\n", 0, ctx_start) + 1
+    line_end = text.find("\n", ctx_end)
+    if line_end == -1:
+        line_end = len(text)
+    # Truncate only after redacting — a cut here cannot resurrect a secret.
+    return redact(text[line_start:line_end])[:_CONTEXT_MAX]
+
+
+def _mask_identity(identity: str) -> str:
+    """Mask a leaked account identity.
+
+    john@bank.co.id -> j***@bank.co.id · 081234567890 -> 0812****7890
+
+    Entities are served by ``GET /api/v1/threats``, which is unauthenticated, so
+    an unmasked value here is a re-publication of the leak. The password half of
+    a credential was always masked, but the identity half — the part that
+    actually identifies a data subject under UU PDP Pasal 16 — was not.
+
+    The email domain is preserved deliberately: it carries no individual
+    identity and is what lets an analyst attribute a leak to an institution.
+    """
+    local, sep, domain = identity.partition("@")
+    if sep:
+        return f"{local[:1]}***@{domain}" if local else f"***@{domain}"
+    if len(identity) >= 8 and identity.lstrip("+").isdigit():
+        return f"{identity[:4]}{'*' * (len(identity) - 8)}{identity[-4:]}"
+    return (identity[:1] + "***") if identity else "***"
+
+
+# ─────────────────────────────────────────────
+# Claimed leak volume
+# ─────────────────────────────────────────────
+
+_VOLUME_UNITS = {
+    "juta": 1_000_000,
+    "jt": 1_000_000,
+    "ribu": 1_000,
+    "rb": 1_000,
+    "k": 1_000,
+}
+
+# Nouns that make a preceding number a record count rather than a price, a
+# date, or a percentage.
+_VOLUME_NOUNS = (
+    r"baris|record|records|akun|account|accounts|user|users|nasabah|data|"
+    r"kartu|combo|combos|entri|entry|entries|row|rows|line|lines|dokumen|"
+    r"pelanggan|customer|customers|kredensial|credential|credentials"
+)
+
+# Indonesian digit grouping is the inverse of English: "." groups thousands and
+# "," is the decimal mark, so "240.000" is 240 thousand and "1,3 juta" is 1.3
+# million. Reading these with a naive float() would yield 240.0 and fail on
+# "1,3" — which is how a 240k-record dump gets scored as if it held 240.
+RE_CLAIMED_VOLUME = re.compile(
+    r"(?i)(?<![\d.,])"
+    r"(\d{1,3}(?:\.\d{3})+|\d+(?:,\d+)?)"
+    r"\s*(juta|jt|ribu|rb|k)?\s*"
+    r"(?:" + _VOLUME_NOUNS + r")\b"
+)
+
+
+def _parse_id_number(raw: str) -> float:
+    """Parse an Indonesian-formatted number: 240.000 -> 240000, 1,3 -> 1.3."""
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", raw):
+        return float(raw.replace(".", ""))
+    return float(raw.replace(",", "."))
+
+
+def extract_claimed_volume(text: str) -> int | None:
+    """Return the largest record count *claimed* in the text, if any.
+
+    Leak posts advertise their own size ("240.000 kartu kredit", "12.450 akun",
+    "2 juta nasabah") while showing only a handful of sample rows. Counting the
+    detected entities instead therefore measures how many records the poster
+    chose to preview, not how many leaked — which systematically under-rates the
+    largest and most dangerous dumps.
+
+    This is a *claim* by an untrusted party, not a verified count: a seller has
+    every incentive to inflate it, so it feeds the volume multiplier only and is
+    surfaced to the analyst as a claim.
+    """
+    best: int | None = None
+    for m in RE_CLAIMED_VOLUME.finditer(text):
+        try:
+            value = _parse_id_number(m.group(1))
+        except ValueError:
+            continue
+        unit = (m.group(2) or "").lower()
+        value *= _VOLUME_UNITS.get(unit, 1)
+        count = int(value)
+        if best is None or count > best:
+            best = count
+    return best
+
+
+def is_degenerate_number(digits: str) -> bool:
+    """True for numbers that are placeholders rather than data.
+
+    Luhn is a checksum, not a plausibility test, and it passes some obviously
+    fake values: sixteen zeros sum to zero, and zero mod 10 is zero, so
+    "0000000000000000" validates as a credit card. Reference numbers, padded
+    fields and test fixtures look exactly like this.
+    """
+    return len(set(digits)) == 1
 
 
 def luhn_check(number: str) -> bool:
@@ -160,11 +279,24 @@ RE_NPWP = re.compile(
     r"(?<!\d)(\d{2}[.]?\d{3}[.]?\d{3}[.]?\d[-]?\d{3}[.]?\d{3})(?!\d)"
 )
 
-# Indonesian bank account: 10-16 digits (contextual — near bank keywords)
+# Indonesian bank account: 10-16 digits (contextual — near bank keywords).
+# The optional word between the label and the digits matters: "Rek BSI:
+# 7001234567890" is the ordinary way to write this, and a character class that
+# admits only punctuation stops at the bank name and matches nothing.
+_ACCOUNT_LABEL = r"(?:rek(?:ening)?|no\.?\s*rek|account|acct|a/c|tabungan|giro)"
 RE_BANK_ACCOUNT = re.compile(
-    r"(?i)(?:rek(?:ening)?|no\.?\s*rek|account|acct|a/c|tabungan|giro)"
-    r"[:\s.#]*"
+    r"(?i)" + _ACCOUNT_LABEL +
+    r"[:\s.#-]*"
+    r"(?:[A-Za-z]{2,12}[:\s.#-]*)?"
     r"(\d[\d .-]{8,18}\d)"
+)
+
+# An account number sitting under an account label is an account number, even
+# when its digits happen to satisfy Luhn — roughly one in ten do by chance.
+# Without this the card detector claims it first and reports a customer's
+# savings account as a leaked credit card, scoring it higher in the process.
+RE_ACCOUNT_CONTEXT_BEFORE = re.compile(
+    r"(?i)" + _ACCOUNT_LABEL + r"[:\s.#-]*(?:[A-Za-z]{2,12}[:\s.#-]*)?$"
 )
 
 # CVV: 3-4 digit code near card context words
@@ -177,6 +309,41 @@ RE_CREDENTIALS = re.compile(
     r"(?i)(?:user(?:name)?|email|akun|login|id)[:\s=]+(\S+)"
     r"[\s|,;]{0,80}?"
     r"(?:pass(?:word)?|sandi|pin|pwd)[:\s=]+(\S+)"
+)
+
+# Combolist record: `email|password` / `email:password` with no labels at all.
+# This is the dominant Indonesian credential-dump format, and RE_CREDENTIALS
+# cannot see it — that pattern requires the literal words "user"/"password"
+# adjacent to the values, whereas a combolist declares its layout once in a
+# header ("Format: email|password|bank") and every record after it is
+# positional.
+#
+# The identity field is anchored to either a real email address or an
+# Indonesian mobile number (08xx / +628xx), which is what keeps precision up: a
+# looser `word<delim>word` rule also matches URLs (`https://...`), timestamps
+# (`Date: 2026-03-15`), and section headers. Phone numbers matter as much as
+# emails here — Indonesian mobile banking uses the phone number as the user ID,
+# so `081234567890|pin123456` is the native m-banking dump format.
+#
+# Free-form usernames (`rudi_h:pass123`) remain out of reach: no anchor
+# distinguishes them from ordinary prose, so they are a known recall limit.
+RE_COMBO_RECORD = re.compile(
+    r"(?im)^[ \t]*"
+    r"([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|(?:\+62|0)8\d{7,11})"
+    r"\s*[|:;]\s*"
+    r"([^\s|:;]{4,64})"
+)
+
+# Card-dump record: `<card>|<expiry>|<cvv>` by position. Same blind spot as
+# above — RE_CVV only fires next to a literal "cvv" token, so it finds nothing
+# in dump lines whose format is declared once in a header.
+RE_CARD_DUMP_RECORD = re.compile(
+    r"(?m)^[ \t]*"
+    r"(\d(?:[ -]?\d){12,18})"
+    r"\s*\|\s*"
+    r"(\d{2}\s*[/\-]\s*\d{2,4})"
+    r"\s*\|\s*"
+    r"(\d{3,4})(?!\d)"
 )
 
 # Expiry date near card context
@@ -198,12 +365,28 @@ RE_BANK_NAMES = re.compile(
     r"(?i)\b(" + "|".join(re.escape(b) for b in BANK_NAMES) + r")\b"
 )
 
+# Bank and e-wallet names that are also ordinary Indonesian or English words.
+# Matched bare they generate false positives in exactly the text this system
+# reads: "MEGA DUMP" is not Bank Mega, and "dana nasabah" (customer *funds*) is
+# not the DANA e-wallet. These only count when a banking cue sits immediately
+# beside them.
+AMBIGUOUS_BANK_NAMES = {"MEGA", "DANA", "PERMATA"}
+
+_BANK_CUE_BEFORE = re.compile(
+    r"(?i)\b(bank|rekening|rek|e-?wallet|dompet|saldo|kartu|akun|transfer)"
+    r"[\s:.#-]*$"
+)
+# "bank" belongs here as well as in the before-cue: the qualifier can trail the
+# name ("Mega Bank", "Permata Bank") as readily as lead it ("Bank Mega").
+_BANK_CUE_AFTER = re.compile(r"(?i)^[\s:.#-]*(bank|syariah|tbk|indonesia)\b")
+_CUE_WINDOW = 25
+
 # Common Indonesian banking / threat keywords
 BANKING_KEYWORDS = [
     "rekening", "tabungan", "kartu kredit", "kartu debit",
     "internet banking", "mobile banking", "m-banking",
     "transfer", "mutasi", "saldo", "ATM", "PIN",
-    "token listrik", "nomor kartu", "kode OTP",
+    "token listrik", "nomor kartu", "kode OTP", "OTP",
     "data nasabah", "bocor", "leak", "dump", "fullz",
     "combolist", "log bank", "carding", "cc live",
     "fresh cc", "valid cc", "credit card",
@@ -211,6 +394,98 @@ BANKING_KEYWORDS = [
 RE_BANKING_KEYWORDS = re.compile(
     r"(?i)\b(" + "|".join(re.escape(k) for k in BANKING_KEYWORDS) + r")\b"
 )
+
+RE_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+
+# Credentials embedded in a connection URI: postgres://user:password@host/db.
+# The commonest shape of a leaked .env file, which is what the GitHub collector
+# hunts for — and invisible to every other rule here, since the secret carries
+# no label and the punctuation before the "@" stops the line resembling an
+# email or a combolist record.
+RE_URI_CREDENTIAL = re.compile(
+    r"(?i)\b([a-z][a-z0-9+.-]*://)([^:/@\s]+):([^@/\s]+)@"
+)
+
+# Indonesian mobile number. Personal data in its own right under UU PDP, and
+# the account identifier for mobile banking — so a leak that pairs it with a
+# balance or an OTP is directly actionable against the customer.
+RE_ID_PHONE = re.compile(r"(?<![\d+])(?:\+62|62|0)8\d{7,11}(?!\d)")
+
+
+# ─────────────────────────────────────────────
+# Redaction
+# ─────────────────────────────────────────────
+
+def redact(text: str) -> str:
+    """Strip identifying and secret values out of *text*.
+
+    This is the single redaction path for anything that leaves the process: the
+    stored preview, the entity context windows, the webhook payload, and every
+    API response. It must run before that text is persisted or served.
+
+    It exists because masking the detected *value* was never sufficient. The
+    older rule only understood labelled secrets ("password: x") plus card and
+    NIK digits, so a combolist record — `user1@gmail.com|BcaKu2026!`, which
+    carries no labels at all — passed through whole, and emails were never
+    covered in any form. The result was that the preview, and the 50-char
+    context window shipped beside each carefully-masked entity, both
+    re-published the leak verbatim over an unauthenticated endpoint. With
+    STORE_RAW_CONTENT disabled the preview *is* what gets persisted, so the
+    data-minimisation guarantee leaked too.
+
+    Order matters: positional records are redacted before the generic email and
+    card rules, because once an email inside a combolist row is masked the row
+    no longer matches and its password half would survive.
+    """
+    # Positional records first — these carry the secret with no label to find.
+    text = RE_COMBO_RECORD.sub(
+        lambda m: f"{_mask_identity(m.group(1))}|[TERSEMBUNYI]", text
+    )
+    text = RE_CARD_DUMP_RECORD.sub(
+        lambda m: f"{_mask_card_digits(m.group(1))}|{m.group(2)}|***", text
+    )
+    # Credentials inside connection URIs, before the generic rules — the secret
+    # sits between a ":" and an "@" with nothing labelling it.
+    text = RE_URI_CREDENTIAL.sub(r"\1\2:[TERSEMBUNYI]@", text)
+    # Labelled secrets. API keys and tokens belong here alongside passwords:
+    # a leaked live API key is not less sensitive for being called a key.
+    text = re.sub(
+        # Longer labels first: alternation is leftmost-first, so `pass` listed
+        # ahead of `password` would match its prefix and leave `word=secret`
+        # exposed. `pass` itself has to be here — it is the abbreviation dumps
+        # actually use, and it was missing, so `pass=Mandiri_Secure1` survived
+        # redaction while `password=Mandiri_Secure1` did not.
+        r"(?i)(password|passphrase|passwd|pass|pwd|pin|kata\s*sandi|sandi"
+        r"|kredensial|credential|secret|cvv|cvc|otp"
+        r"|api[_-]?key|apikey|token|access[_-]?key|auth)\s*[:=]\s*\S+",
+        r"\1: [TERSEMBUNYI]",
+        text,
+    )
+    # Bare identifiers.
+    text = RE_EMAIL.sub(lambda m: _mask_identity(m.group(0)), text)
+    # Card-length runs, separated or not. The unseparated form was the only one
+    # handled here, so `4111 1111 1111 1111` — the way a human actually writes
+    # a card — passed through untouched while `4111111111111111` was masked.
+    # The scanner already understood both, which made the gap worse than a
+    # plain omission: detection saw a card, redaction did not, and the preview
+    # this produces is what gets persisted and served unauthenticated.
+    text = re.sub(
+        r"(?<![\d-])(\d{4})[ -]?(?:\d[ -]?){8,12}(\d{4})(?![\d-])",
+        r"\1 •••• •••• \2",
+        text,
+    )
+    text = re.sub(r"(?<!\d)(\d{6})\d{8}(\d{2})(?!\d)", r"\1••••••••\2", text)
+    # Phones last: the card and NIK rules above are length-anchored and would
+    # otherwise have to compete with a partially masked number.
+    text = RE_ID_PHONE.sub(lambda m: _mask_identity(m.group(0)), text)
+    return text
+
+
+def _mask_card_digits(raw: str) -> str:
+    digits = re.sub(r"[ -]", "", raw)
+    if len(digits) < 10:
+        return "*" * len(digits)
+    return f"{digits[:6]}{'*' * (len(digits) - 10)}{digits[-4:]}"
 
 
 # ─────────────────────────────────────────────
@@ -242,6 +517,15 @@ class PatternScanner:
             if not digits.isdigit() or len(digits) < 13 or len(digits) > 19:
                 continue
             if not luhn_check(digits):
+                continue
+            if is_degenerate_number(digits):
+                continue
+            # Yield to the account detector when an account label precedes the
+            # number: Luhn cannot tell a savings account from a card, and the
+            # label can.
+            if RE_ACCOUNT_CONTEXT_BEFORE.search(
+                text[max(0, m.start(1) - 40):m.start(1)]
+            ):
                 continue
             bin6 = digits[:6]
             bank = self._bin_to_bank(bin6)
@@ -405,7 +689,9 @@ class PatternScanner:
 
     def _scan_cvv(self, text: str) -> List[IndonesianFinancialEntity]:
         results: List[IndonesianFinancialEntity] = []
+        claimed: set[int] = set()
         for m in RE_CVV.finditer(text):
+            claimed.add(m.start(1))
             results.append(IndonesianFinancialEntity(
                 pattern_type=EntityType.CVV,
                 matched_value="***",
@@ -414,14 +700,35 @@ class PatternScanner:
                 start=m.start(),
                 end=m.end(),
             ))
+
+        # Positional dump lines. Requiring the card field to pass Luhn is what
+        # separates a real dump record from an arbitrary pipe-delimited row, so
+        # confidence is higher here than for a labelled CVV.
+        for m in RE_CARD_DUMP_RECORD.finditer(text):
+            if m.start(3) in claimed:
+                continue
+            card_digits = re.sub(r"[ -]", "", m.group(1))
+            if not luhn_check(card_digits):
+                continue
+            results.append(IndonesianFinancialEntity(
+                pattern_type=EntityType.CVV,
+                matched_value="***",
+                confidence=0.90,
+                context_window=_context_window(text, m.start(), m.end()),
+                start=m.start(3),
+                end=m.end(3),
+                metadata={"format": "card_dump_record"},
+            ))
         return results
 
     # ── Credentials ──
 
     def _scan_credentials(self, text: str) -> List[IndonesianFinancialEntity]:
         results: List[IndonesianFinancialEntity] = []
+        spans: list[tuple[int, int]] = []
         for m in RE_CREDENTIALS.finditer(text):
-            username = m.group(1)
+            username = _mask_identity(m.group(1))
+            spans.append((m.start(), m.end()))
             results.append(IndonesianFinancialEntity(
                 pattern_type=EntityType.CREDENTIAL,
                 matched_value=f"user={username} pass=***",
@@ -431,9 +738,31 @@ class PatternScanner:
                 end=m.end(),
                 metadata={"username": username},
             ))
+
+        for m in RE_COMBO_RECORD.finditer(text):
+            # A labelled pair on the same line already covers this record.
+            if any(s <= m.start(1) < e for s, e in spans):
+                continue
+            username = _mask_identity(m.group(1))
+            results.append(IndonesianFinancialEntity(
+                pattern_type=EntityType.CREDENTIAL,
+                matched_value=f"user={username} pass=***",
+                confidence=0.85,
+                context_window=_context_window(text, m.start(), m.end()),
+                start=m.start(),
+                end=m.end(),
+                metadata={"username": username, "format": "combolist"},
+            ))
         return results
 
     # ── Bank names ──
+
+    @staticmethod
+    def _has_bank_cue(text: str, start: int, end: int) -> bool:
+        """True if a banking cue sits immediately beside the match."""
+        before = text[max(0, start - _CUE_WINDOW):start]
+        after = text[end:end + _CUE_WINDOW]
+        return bool(_BANK_CUE_BEFORE.search(before) or _BANK_CUE_AFTER.match(after))
 
     def _scan_bank_names(self, text: str) -> List[IndonesianFinancialEntity]:
         results: List[IndonesianFinancialEntity] = []
@@ -441,6 +770,13 @@ class PatternScanner:
         for m in RE_BANK_NAMES.finditer(text):
             name = m.group(1).upper()
             if name in seen:
+                continue
+            # "MEGA DUMP" is not Bank Mega; "dana nasabah" is not the DANA
+            # e-wallet. Require an explicit cue for names that double as
+            # ordinary words.
+            if name in AMBIGUOUS_BANK_NAMES and not self._has_bank_cue(
+                text, m.start(1), m.end(1)
+            ):
                 continue
             seen.add(name)
             results.append(IndonesianFinancialEntity(
