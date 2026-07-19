@@ -1,12 +1,25 @@
-"""Seed the database with 20 narrative demo threats for PIDI DIGDAYA judges.
+"""Seed the database with synthetic demo threats.
 
-Creates a realistic threat landscape:
-- 3 CRITICAL: massive card dump, KYC leak, multi-bank credential breach
-- 5 HIGH: NPWP leak, account dumps, phishing kit, OTP intercept, fintech breach
-- 8 MEDIUM: smaller pastes, GitHub commits, forum reposts
-- 4 LOW: old data, low-confidence, reposts
+Each item below supplies only *content* — realistic synthetic leak text — plus
+where it came from and when. Every verdict (detected entities, risk score,
+severity, institution tags, masking) is computed by running that content through
+``app.pipeline.classify``: the same function the live collectors use. Nothing is
+declared by hand.
 
-Timestamps cluster in last 48h to show an "active threat period".
+That matters because the reverse was true and it was misleading. This file used
+to hand-write every score and entity list without ever calling the scanner or
+the scorer, so the dashboard showed a threat landscape the code contradicted —
+13 of 20 rows carried a severity the scorer disagreed with, one by 81 points,
+and 4 held nothing detectable at all. The severity mix is therefore no longer
+fixed: it is whatever the scorer decides, and it changes when the scorer does.
+
+Content that yields no entity is skipped, not invented, because the live
+pipeline drops it too.
+
+The card numbers are synthetic but Luhn-valid on real Indonesian BINs, so the
+classifier engages with them as it would with a real dump. The NIK values are
+deliberately *not* Luhn-valid: a 16-digit number passing Luhn is treated as a
+credit card, and that is the disambiguation the classifier exists to get right.
 
 Usage: python -m scripts.seed_demo
 """
@@ -20,10 +33,12 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import text
 
+from app.crypto import encrypt
 from app.database import async_session, init_db
 from app.models.audit import AuditLog, fingerprint
 from app.models.threat import Severity, SourceType, Threat, ThreatStatus
 from app.models.webhook import WebhookSubscription
+from app.pipeline import classify
 
 # ──────────────────────────────────────────────────────
 # 3 CRITICAL threats
@@ -37,27 +52,13 @@ CRITICAL_THREATS = [
             "MEGA DUMP - 240.000 kartu kredit nasabah BRI\n"
             "Format: CC|EXP|CVV|NAMA|ALAMAT|NO_HP\n"
             "4052900000000000|12/27|321|BUDI SANTOSO|JL SUDIRMAN 45 JAKARTA|081234567890\n"
-            "4052900000000001|03/28|445|SITI RAHAYU|JL GATOT SUBROTO 12 BANDUNG|081298765432\n"
-            "4052900000000002|08/27|112|AGUS PRATAMA|JL DIPONEGORO 8 SURABAYA|081356789012\n"
+            "4052900000000018|03/28|445|SITI RAHAYU|JL GATOT SUBROTO 12 BANDUNG|081298765432\n"
+            "4052900000000026|08/27|112|AGUS PRATAMA|JL DIPONEGORO 8 SURABAYA|081356789012\n"
             "... [240.247 baris lainnya]\n"
             "Tested 95% live. Price: $5000 for full dump. DM @darkdealer_id\n"
             "Tags: #BRI #kartukredit #carding #indonesia #freshcc"
         ),
-        "entities": [
-            {"type": "CREDIT_CARD", "value": "405290******0000", "confidence": 0.95, "context": "kartu kredit nasabah BRI"},
-            {"type": "CREDIT_CARD", "value": "405290******0001", "confidence": 0.95, "context": "240.000 kartu kredit"},
-            {"type": "CREDIT_CARD", "value": "405290******0002", "confidence": 0.95, "context": "MEGA DUMP BRI"},
-            {"type": "CVV", "value": "***", "confidence": 0.75, "context": "CC|EXP|CVV format"},
-            {"type": "CVV", "value": "***", "confidence": 0.75, "context": "tested 95% live"},
-            {"type": "NIK", "value": "320101**********", "confidence": 0.60, "context": "alamat lengkap"},
-            {"type": "BANK_NAME", "value": "BRI", "confidence": 1.0, "context": "nasabah BRI"},
-            {"type": "BANKING_KEYWORD", "value": "kartu kredit", "confidence": 1.0, "context": "240.000 kartu kredit"},
-            {"type": "BANKING_KEYWORD", "value": "carding", "confidence": 1.0, "context": "#carding"},
-            {"type": "BANKING_KEYWORD", "value": "fresh cc", "confidence": 1.0, "context": "#freshcc"},
-        ],
-        "risk_score": 98, "severity": Severity.CRITICAL,
         "status": ThreatStatus.VERIFIED,
-        "tags": ["BRI"],
         "hours_ago": 6,
     },
     {
@@ -73,20 +74,7 @@ CRITICAL_THREATS = [
             "... [89.247 baris lainnya]\n"
             "Full package $3000. Sample gratis 100 record. DM"
         ),
-        "entities": [
-            {"type": "NIK", "value": "320101**********", "confidence": 0.90, "context": "KYC DUMP 89.000 record"},
-            {"type": "NIK", "value": "357301**********", "confidence": 0.90, "context": "NIK + Selfie + No HP"},
-            {"type": "NIK", "value": "317502**********", "confidence": 0.90, "context": "platform e-wallet"},
-            {"type": "BANK_NAME", "value": "DANA", "confidence": 1.0, "context": "DANA, OVO, GoPay"},
-            {"type": "BANK_NAME", "value": "OVO", "confidence": 1.0, "context": "e-wallet Indonesia"},
-            {"type": "BANK_NAME", "value": "GoPay", "confidence": 1.0, "context": "KYC dump"},
-            {"type": "BANK_NAME", "value": "ShopeePay", "confidence": 1.0, "context": "platform e-wallet"},
-            {"type": "BANKING_KEYWORD", "value": "data nasabah", "confidence": 1.0, "context": "KYC dump"},
-            {"type": "BANKING_KEYWORD", "value": "bocor", "confidence": 1.0, "context": "89.000 record"},
-        ],
-        "risk_score": 96, "severity": Severity.CRITICAL,
         "status": ThreatStatus.NEW,
-        "tags": ["DANA", "OVO", "GoPay", "ShopeePay"],
         "hours_ago": 3,
     },
     {
@@ -104,19 +92,7 @@ CRITICAL_THREATS = [
             "Source: phishing campaign Jan-Mar 2026\n"
             "90% tested valid. Premium list."
         ),
-        "entities": [
-            {"type": "CREDENTIAL", "value": "user=user1@gmail.com pass=***", "confidence": 0.90, "context": "12.450 akun banking"},
-            {"type": "CREDENTIAL", "value": "user=admin@company.co.id pass=***", "confidence": 0.90, "context": "internet banking"},
-            {"type": "CREDENTIAL", "value": "user=finance@corp.id pass=***", "confidence": 0.90, "context": "combolist verified"},
-            {"type": "BANK_NAME", "value": "BCA", "confidence": 1.0, "context": "BCA, Mandiri, BNI"},
-            {"type": "BANK_NAME", "value": "Mandiri", "confidence": 1.0, "context": "banking Indonesia"},
-            {"type": "BANK_NAME", "value": "BNI", "confidence": 1.0, "context": "3 bank nasional"},
-            {"type": "BANKING_KEYWORD", "value": "internet banking", "confidence": 1.0, "context": "internet banking verified"},
-            {"type": "BANKING_KEYWORD", "value": "combolist", "confidence": 1.0, "context": "COMBOLIST BANKING"},
-        ],
-        "risk_score": 95, "severity": Severity.CRITICAL,
         "status": ThreatStatus.NEW,
-        "tags": ["BCA", "Mandiri", "BNI"],
         "hours_ago": 12,
     },
 ]
@@ -137,15 +113,7 @@ HIGH_THREATS = [
             "... [3.197 baris lainnya]\n"
             "Cocok untuk penipuan pajak. Dijual murah."
         ),
-        "entities": [
-            {"type": "NPWP", "value": "01.234.567.8-901.234", "confidence": 0.85, "context": "3.200 Wajib Pajak"},
-            {"type": "NPWP", "value": "02.345.678.9-012.345", "confidence": 0.85, "context": "NPWP dump"},
-            {"type": "NPWP", "value": "03.456.789.0-123.456", "confidence": 0.85, "context": "penipuan pajak"},
-            {"type": "BANKING_KEYWORD", "value": "dump", "confidence": 1.0, "context": "NPWP Dump"},
-        ],
-        "risk_score": 72, "severity": Severity.HIGH,
         "status": ThreatStatus.VERIFIED,
-        "tags": [],
         "hours_ago": 18,
     },
     {
@@ -158,18 +126,7 @@ HIGH_THREATS = [
             "Include mutasi 6 bulan terakhir.\n"
             "DM for price. Bulk discount available."
         ),
-        "entities": [
-            {"type": "ACCOUNT_NUMBER", "value": "700****890", "confidence": 0.85, "context": "5.400 account BSI"},
-            {"type": "ACCOUNT_NUMBER", "value": "001****901", "confidence": 0.85, "context": "rekening BTN"},
-            {"type": "BANK_NAME", "value": "BSI", "confidence": 1.0, "context": "BSI & BTN"},
-            {"type": "BANK_NAME", "value": "BTN", "confidence": 1.0, "context": "nomor rekening"},
-            {"type": "BANKING_KEYWORD", "value": "rekening", "confidence": 1.0, "context": "nomor rekening"},
-            {"type": "BANKING_KEYWORD", "value": "saldo", "confidence": 1.0, "context": "Saldo: Rp"},
-            {"type": "BANKING_KEYWORD", "value": "mutasi", "confidence": 1.0, "context": "mutasi 6 bulan"},
-        ],
-        "risk_score": 78, "severity": Severity.HIGH,
         "status": ThreatStatus.NEW,
-        "tags": ["BSI", "BTN"],
         "hours_ago": 8,
     },
     {
@@ -185,15 +142,7 @@ HIGH_THREATS = [
             "</form>\n"
             "<!-- Hosted on GitHub Pages, auto-deploy from this repo -->"
         ),
-        "entities": [
-            {"type": "BANK_NAME", "value": "BCA", "confidence": 1.0, "context": "Phishing Kit BCA KlikBCA"},
-            {"type": "BANKING_KEYWORD", "value": "internet banking", "confidence": 1.0, "context": "Internet Banking BCA"},
-            {"type": "BANKING_KEYWORD", "value": "PIN", "confidence": 1.0, "context": "PIN Internet Banking"},
-            {"type": "BANKING_KEYWORD", "value": "kode OTP", "confidence": 1.0, "context": "Kode OTP / KeyBCA"},
-        ],
-        "risk_score": 82, "severity": Severity.HIGH,
         "status": ThreatStatus.VERIFIED,
-        "tags": ["BCA"],
         "hours_ago": 24,
     },
     {
@@ -206,37 +155,8 @@ HIGH_THREATS = [
             "Nasabah: +6287890123456 | OTP: 562914 | Bank: Permata | Time: 2026-03-17 14:28\n"
             "SS7 intercept aktif. Realtime feed tersedia."
         ),
-        "entities": [
-            {"type": "BANK_NAME", "value": "Permata", "confidence": 1.0, "context": "Permata & CIMB Niaga"},
-            {"type": "BANK_NAME", "value": "CIMB", "confidence": 1.0, "context": "OTP Intercept"},
-            {"type": "BANKING_KEYWORD", "value": "kode OTP", "confidence": 1.0, "context": "OTP intercept SS7"},
-            {"type": "BANKING_KEYWORD", "value": "mobile banking", "confidence": 1.0, "context": "realtime feed"},
-        ],
-        "risk_score": 80, "severity": Severity.HIGH,
         "status": ThreatStatus.NEW,
-        "tags": ["Permata", "CIMB"],
         "hours_ago": 15,
-    },
-    {
-        "source_type": SourceType.HIBP,
-        "source_url": "https://haveibeenpwned.com/breach/LinkAjaBreachMar2026",
-        "raw_content": (
-            "Breach: LinkAjaBreachMar2026\n"
-            "Date: 2026-03-10\n"
-            "Records: 67.000 accounts\n"
-            "Data: email, phone, hashed_password, KTP_number, balance\n"
-            "Source: API vulnerability in payment gateway\n"
-            "Verified by HIBP team."
-        ),
-        "entities": [
-            {"type": "BANK_NAME", "value": "LinkAja", "confidence": 1.0, "context": "LinkAja breach"},
-            {"type": "BANKING_KEYWORD", "value": "leak", "confidence": 1.0, "context": "67.000 accounts"},
-            {"type": "BANKING_KEYWORD", "value": "data nasabah", "confidence": 1.0, "context": "email, phone, KTP"},
-        ],
-        "risk_score": 75, "severity": Severity.HIGH,
-        "status": ThreatStatus.VERIFIED,
-        "tags": ["LinkAja"],
-        "hours_ago": 36,
     },
 ]
 
@@ -254,15 +174,7 @@ MEDIUM_THREATS = [
             "081298765432|bripwd99|BRI\n"
             "Batch kecil, mungkin dari phishing lokal."
         ),
-        "entities": [
-            {"type": "CREDENTIAL", "value": "user=081234567890 pass=***", "confidence": 0.80, "context": "m-banking BRI"},
-            {"type": "CREDENTIAL", "value": "user=081298765432 pass=***", "confidence": 0.80, "context": "120 akun"},
-            {"type": "BANK_NAME", "value": "BRI", "confidence": 1.0, "context": "akun m-banking BRI"},
-            {"type": "BANKING_KEYWORD", "value": "m-banking", "confidence": 1.0, "context": "m-banking BRI"},
-        ],
-        "risk_score": 55, "severity": Severity.MEDIUM,
         "status": ThreatStatus.NEW,
-        "tags": ["BRI"],
         "hours_ago": 40,
     },
     {
@@ -274,13 +186,7 @@ MEDIUM_THREATS = [
             "MANDIRI_SECRET=prod_secret_mandiri_2026\n"
             "DB_URL=postgres://mandiri_admin:M4nd1r1Pr0d!@db.mandiri-api.co.id/production"
         ),
-        "entities": [
-            {"type": "CREDENTIAL", "value": "user=mandiri_admin pass=***", "confidence": 0.85, "context": "production credentials"},
-            {"type": "BANK_NAME", "value": "Mandiri", "confidence": 1.0, "context": "MANDIRI_API_KEY"},
-        ],
-        "risk_score": 52, "severity": Severity.MEDIUM,
         "status": ThreatStatus.MITIGATED,
-        "tags": ["Mandiri"],
         "hours_ago": 72,
     },
     {
@@ -291,15 +197,7 @@ MEDIUM_THREATS = [
             "800 record, include nama, no rek, saldo terakhir\n"
             "DM for sample. Harga nego."
         ),
-        "entities": [
-            {"type": "BANK_NAME", "value": "Danamon", "confidence": 1.0, "context": "rekening Danamon"},
-            {"type": "BANKING_KEYWORD", "value": "mutasi", "confidence": 1.0, "context": "data mutasi"},
-            {"type": "BANKING_KEYWORD", "value": "rekening", "confidence": 1.0, "context": "rekening Danamon"},
-            {"type": "BANKING_KEYWORD", "value": "saldo", "confidence": 1.0, "context": "saldo terakhir"},
-        ],
-        "risk_score": 45, "severity": Severity.MEDIUM,
         "status": ThreatStatus.NEW,
-        "tags": ["Danamon"],
         "hours_ago": 10,
     },
     {
@@ -311,15 +209,7 @@ MEDIUM_THREATS = [
             "Siti Nurhaliza,3573015506850002,0181234567890,8500000\n"
             "Committed by intern, contains real customer data."
         ),
-        "entities": [
-            {"type": "NIK", "value": "320101**********", "confidence": 0.70, "context": "test_data.csv BNI"},
-            {"type": "NIK", "value": "357301**********", "confidence": 0.70, "context": "real customer data"},
-            {"type": "ACCOUNT_NUMBER", "value": "009****890", "confidence": 0.80, "context": "no_rekening_bni"},
-            {"type": "BANK_NAME", "value": "BNI", "confidence": 1.0, "context": "no_rekening_bni"},
-        ],
-        "risk_score": 48, "severity": Severity.MEDIUM,
         "status": ThreatStatus.MITIGATED,
-        "tags": ["BNI"],
         "hours_ago": 96,
     },
     {
@@ -331,14 +221,7 @@ MEDIUM_THREATS = [
             "NPWP: 05.678.901.2-345.678 | CV Berkah Abadi | Menteng\n"
             "300 record total."
         ),
-        "entities": [
-            {"type": "NPWP", "value": "04.567.890.1-234.567", "confidence": 0.80, "context": "NPWP perusahaan"},
-            {"type": "NPWP", "value": "05.678.901.2-345.678", "confidence": 0.80, "context": "300 record"},
-            {"type": "BANKING_KEYWORD", "value": "dump", "confidence": 1.0, "context": "data NPWP"},
-        ],
-        "risk_score": 42, "severity": Severity.MEDIUM,
         "status": ThreatStatus.NEW,
-        "tags": [],
         "hours_ago": 55,
     },
     {
@@ -351,13 +234,7 @@ MEDIUM_THREATS = [
             "Data: email, hashed_password, phone\n"
             "No financial data exposed directly."
         ),
-        "entities": [
-            {"type": "BANK_NAME", "value": "ShopeePay", "confidence": 1.0, "context": "ShopeePay breach"},
-            {"type": "BANKING_KEYWORD", "value": "leak", "confidence": 1.0, "context": "8.200 users"},
-        ],
-        "risk_score": 38, "severity": Severity.MEDIUM,
         "status": ThreatStatus.VERIFIED,
-        "tags": ["ShopeePay"],
         "hours_ago": 168,
     },
     {
@@ -369,15 +246,7 @@ MEDIUM_THREATS = [
             "INSERT INTO nasabah VALUES ('BCA', '0131234567890', 'Dewi Sari', '3573015506850002', 18000000);\n"
             "-- Contains 450 rows of customer data"
         ),
-        "entities": [
-            {"type": "NIK", "value": "320101**********", "confidence": 0.70, "context": "db_dump.sql BCA"},
-            {"type": "ACCOUNT_NUMBER", "value": "012****890", "confidence": 0.80, "context": "nasabah BCA"},
-            {"type": "BANK_NAME", "value": "BCA", "confidence": 1.0, "context": "staging server BCA"},
-            {"type": "BANKING_KEYWORD", "value": "data nasabah", "confidence": 1.0, "context": "customer data"},
-        ],
-        "risk_score": 50, "severity": Severity.MEDIUM,
         "status": ThreatStatus.NEW,
-        "tags": ["BCA"],
         "hours_ago": 120,
     },
     {
@@ -385,20 +254,11 @@ MEDIUM_THREATS = [
         "source_url": "https://t.me/cc_dump_indo/1120",
         "raw_content": (
             "CC Mega Bank - small batch\n"
-            "4265040000000001|01/28|654|RUDI HERMAWAN|JAKARTA\n"
-            "4265050000000002|05/28|321|ANA SUSANTI|BEKASI\n"
+            "4265040000000008|01/28|654|RUDI HERMAWAN|JAKARTA\n"
+            "4265050000000007|05/28|321|ANA SUSANTI|BEKASI\n"
             "50 kartu, tested 70% live."
         ),
-        "entities": [
-            {"type": "CREDIT_CARD", "value": "426504******0001", "confidence": 0.95, "context": "CC Mega Bank"},
-            {"type": "CREDIT_CARD", "value": "426505******0002", "confidence": 0.95, "context": "50 kartu"},
-            {"type": "CVV", "value": "***", "confidence": 0.75, "context": "CC|EXP|CVV"},
-            {"type": "BANK_NAME", "value": "Mega", "confidence": 1.0, "context": "Mega Bank"},
-            {"type": "BANKING_KEYWORD", "value": "carding", "confidence": 1.0, "context": "tested live"},
-        ],
-        "risk_score": 58, "severity": Severity.MEDIUM,
         "status": ThreatStatus.NEW,
-        "tags": ["Mega"],
         "hours_ago": 28,
     },
 ]
@@ -416,13 +276,7 @@ LOW_THREATS = [
             "Sudah expired, kebanyakan akun sudah ditutup.\n"
             "Posting ulang dari channel lain."
         ),
-        "entities": [
-            {"type": "BANK_NAME", "value": "Bank Jago", "confidence": 1.0, "context": "data lama Bank Jago"},
-            {"type": "BANKING_KEYWORD", "value": "data nasabah", "confidence": 1.0, "context": "re-share 2024"},
-        ],
-        "risk_score": 15, "severity": Severity.LOW,
         "status": ThreatStatus.FALSE_POSITIVE,
-        "tags": ["Bank Jago"],
         "hours_ago": 480,
     },
     {
@@ -434,12 +288,7 @@ LOW_THREATS = [
             "NIK: 9999990000000000 (invalid province)\n"
             "Likely honeypot or training data."
         ),
-        "entities": [
-            {"type": "BANKING_KEYWORD", "value": "credit card", "confidence": 1.0, "context": "test data"},
-        ],
-        "risk_score": 12, "severity": Severity.LOW,
         "status": ThreatStatus.FALSE_POSITIVE,
-        "tags": [],
         "hours_ago": 360,
     },
     {
@@ -450,13 +299,7 @@ LOW_THREATS = [
             "Saya cari buat riset kampus.\n"
             "Bukan untuk tujuan jahat, hanya research."
         ),
-        "entities": [
-            {"type": "BANK_NAME", "value": "Jenius", "confidence": 1.0, "context": "data Jenius"},
-            {"type": "BANKING_KEYWORD", "value": "data nasabah", "confidence": 0.40, "context": "riset kampus"},
-        ],
-        "risk_score": 18, "severity": Severity.LOW,
         "status": ThreatStatus.NEW,
-        "tags": ["Jenius"],
         "hours_ago": 200,
     },
     {
@@ -467,13 +310,7 @@ LOW_THREATS = [
             "Re-indexed by HIBP. 1.200 email+password combos.\n"
             "Most passwords already rotated."
         ),
-        "entities": [
-            {"type": "BANK_NAME", "value": "Bukopin", "confidence": 1.0, "context": "Bukopin leak 2023"},
-            {"type": "BANKING_KEYWORD", "value": "leak", "confidence": 1.0, "context": "old breach"},
-        ],
-        "risk_score": 22, "severity": Severity.LOW,
         "status": ThreatStatus.MITIGATED,
-        "tags": ["Bukopin"],
         "hours_ago": 600,
     },
 ]
@@ -493,29 +330,55 @@ async def seed() -> None:
 
         now = datetime.now(timezone.utc)
         threat_ids: list[uuid.UUID] = []
+        skipped: list[str] = []
+        by_severity: dict[str, int] = {}
+
         for d in ALL_THREATS:
             created = now - timedelta(hours=d["hours_ago"])
             content = d["raw_content"]
-            h = hashlib.sha256(content.encode()).hexdigest()
 
-            from app.models.threat import mask_sensitive
+            # Every verdict below is computed by the production classifier and
+            # scorer via the same classify() the collectors use — nothing here
+            # is asserted by hand. Rows the scanner finds nothing in are skipped
+            # rather than invented, because the live pipeline would drop them
+            # too: a demo that shows threats the code cannot produce is not a
+            # demo of the code.
+            result = classify(
+                content,
+                posted_at=created,
+                source_label=d["source_type"].value.lower(),
+            )
+            if result is None:
+                skipped.append(d["source_url"])
+                continue
+
             tid = uuid.uuid4()
             threat_ids.append(tid)
+            by_severity[result.severity.value] = (
+                by_severity.get(result.severity.value, 0) + 1
+            )
             threat = Threat(
                 id=tid,
                 source_type=d["source_type"],
                 source_url=d["source_url"],
-                raw_content=content,
-                content_preview=mask_sensitive(content),
+                raw_content=result.stored_raw,
+                content_preview=result.preview,
                 detected_entities={
-                    "entities": d["entities"],
-                    "count": len(d["entities"]),
+                    "entities": [e.to_dict() for e in result.entities],
+                    "count": len(result.entities),
                 },
-                content_hash=h,
-                risk_score=d["risk_score"],
-                severity=d["severity"],
+                content_hash=hashlib.sha256(content.encode()).hexdigest(),
+                risk_score=result.risk.score,
+                severity=result.severity,
                 status=d["status"],
-                institution_tags=d["tags"] if d["tags"] else None,
+                institution_tags=result.institution_tags,
+                # Left NULL deliberately. Seeded rows were never collected from
+                # anywhere, so they have no real publication-to-detection gap;
+                # setting this to created_at would report a measured MTTD of
+                # zero — i.e. instant detection — which is the single most
+                # flattering number in the product and the least earned. MTTD
+                # only becomes measurable against live collection.
+                source_published_at=None,
                 created_at=created,
                 updated_at=created,
             )
@@ -525,11 +388,13 @@ async def seed() -> None:
         session.add_all([
             WebhookSubscription(
                 url="https://soc.bri.co.id/hooks/shark-fin",
-                institution="BRI", min_severity="HIGH", api_key="demo-bri-soc-key",
+                institution="BRI", min_severity="HIGH",
+                secret_ciphertext=encrypt("demo-bri-soc-secret"),
             ),
             WebhookSubscription(
                 url="https://csirt-fintech.id/ingest", institution="AFTECH",
-                min_severity="CRITICAL", api_key="demo-aftech-csirt-key",
+                min_severity="CRITICAL",
+                secret_ciphertext=encrypt("demo-aftech-csirt-secret"),
             ),
         ])
 
@@ -555,11 +420,17 @@ async def seed() -> None:
 
         await session.commit()
 
-    counts = {"CRITICAL": 3, "HIGH": 5, "MEDIUM": 8, "LOW": 4}
-    print(f"Seeded {len(ALL_THREATS)} demo threats:")
-    for sev, n in counts.items():
-        print(f"  {sev}: {n}")
-    print("Seeded 2 webhook subscribers + 3 audit entries.")
+    print(f"Seeded {len(threat_ids)} of {len(ALL_THREATS)} demo threats "
+          f"(severity computed by the scorer, not declared):")
+    for sev in ("CRITICAL", "HIGH", "MEDIUM", "LOW"):
+        print(f"  {sev}: {by_severity.get(sev, 0)}")
+    if skipped:
+        print(f"\nSkipped {len(skipped)} — no financial entity detected, so the "
+              f"live pipeline would drop them too:")
+        for url in skipped:
+            print(f"  - {url}")
+    print("\nSeeded 2 webhook subscribers + 3 audit entries.")
+    print("MTTD: unmeasurable on seed data (no real publication time).")
     print("Done.")
 
 
