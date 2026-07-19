@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.crypto import SecretKeyMissing, encrypt
 from app.database import get_session
 from app.middleware.auth import require_api_key
 from app.models.webhook import WebhookSubscription
@@ -26,11 +27,13 @@ class WebhookRegisterRequest(BaseModel):
     url: str
     institution: str
     min_severity: str = "HIGH"
-    api_key: str
+    secret: str
+    """Shared signing secret. SHARK-Fin stores it encrypted and uses it to HMAC
+    each payload; it is never sent back over the wire."""
 
 
 class WebhookResponse(BaseModel):
-    """Webhook subscription response (api_key masked)."""
+    """Webhook subscription response. The signing secret is never returned."""
     id: uuid.UUID
     url: str
     institution: str
@@ -43,6 +46,8 @@ class WebhookResponse(BaseModel):
 class WebhookRegisterResponse(BaseModel):
     subscription_id: uuid.UUID
     message: str
+    signature_header: str
+    signature_scheme: str
 
 
 # ── Endpoints ──
@@ -58,11 +63,17 @@ async def register_webhook(
     api_key: str = Depends(require_api_key),
 ) -> dict:
     """Register a webhook endpoint for alert delivery. Recorded in the audit log."""
+    try:
+        ciphertext = encrypt(body.secret)
+    except SecretKeyMissing as exc:
+        # Refuse rather than fall back to plaintext storage.
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
     sub = WebhookSubscription(
         url=body.url,
         institution=body.institution,
         min_severity=body.min_severity.upper(),
-        api_key=body.api_key,
+        secret_ciphertext=ciphertext,
     )
     session.add(sub)
     await session.commit()
@@ -79,6 +90,10 @@ async def register_webhook(
     return {
         "subscription_id": sub.id,
         "message": "Webhook terdaftar",
+        "signature_header": "X-SHARK-Fin-Signature",
+        "signature_scheme": (
+            "sha256=HMAC_SHA256(secret, '<X-SHARK-Fin-Timestamp>.' + raw_body)"
+        ),
     }
 
 

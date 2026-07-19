@@ -24,9 +24,13 @@ class WebhookSubscription(Base):
         String(20), nullable=False, default="HIGH",
         comment="Minimum severity to trigger: LOW, MEDIUM, HIGH, CRITICAL",
     )
-    api_key: Mapped[str] = mapped_column(
-        String(255), nullable=False,
-        comment="Subscriber's own key sent in X-SHARK-Fin-Key header",
+    secret_ciphertext: Mapped[str] = mapped_column(
+        String(512), nullable=False,
+        comment=(
+            "Fernet-encrypted signing secret. Used to HMAC each payload; never "
+            "transmitted. Was previously the plaintext key, echoed back to the "
+            "subscriber in a header on every dispatch."
+        ),
     )
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(
