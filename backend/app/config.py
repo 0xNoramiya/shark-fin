@@ -58,17 +58,43 @@ class Settings(BaseSettings):
     GOOGLE_CSE_ID: str = ""
     GOOGLE_DORK_INTERVAL: int = 3600  # 1 hour
 
-    # ── HaveIBeenPwned ──
-    HIBP_API_KEY: str = ""
-
     # ── Auth ──
     API_KEYS: str = "sharkfin-demo-key-2026"
+
+    # ── Webhook signing ──
+    # Fernet key encrypting subscriber signing secrets at rest. Registration
+    # fails loudly when unset rather than storing plaintext. Generate with:
+    #   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+    WEBHOOK_SECRET_KEY: str = ""
 
     # ── Data Protection (UU PDP No. 27/2022) ──
     # When False (recommended for production), the original collected content is
     # never persisted — only the masked content_preview and the SHA-256 hash are
     # stored. The full text is still used in-memory for classification and dedup.
     STORE_RAW_CONTENT: bool = False
+
+    # ── LLM enrichment (optional) ──
+    # The enrichment layer is advisory only. Detection and risk scoring stay
+    # deterministic and stay auditable; nothing below can change a risk score.
+    # Unset key = layer disabled, exactly like a collector with no credentials.
+    ANTHROPIC_API_KEY: str = ""
+    LLM_MODEL: str = "claude-sonnet-5"
+    # High-volume, low-stakes calls (shape adjudication) run on the cheap model.
+    LLM_FAST_MODEL: str = "claude-haiku-4-5-20251001"
+    LLM_TIMEOUT: float = 20.0
+    # Hard ceiling per rolling hour, counted in-process. Protects against a
+    # runaway collector loop turning into a runaway bill.
+    LLM_MAX_CALLS_PER_HOUR: int = 120
+    # Generated search queries are validated against an operator allowlist
+    # before they are ever sent to a search API. See enrichment/guard.py.
+    LLM_QUERY_GENERATION: bool = True
+    # Analyst brief written from the *redacted* preview only.
+    LLM_ANALYST_BRIEF: bool = True
+    # Second-stage judgement on credential-dump candidates that the regexes
+    # cannot anchor. Sends structural profiles, never the text itself.
+    LLM_SHAPE_ADJUDICATION: bool = True
+    # Confidence below which an adjudicated candidate is discarded outright.
+    LLM_ADJUDICATION_THRESHOLD: float = 0.7
 
     # ── App ──
     APP_ENV: str = "development"
