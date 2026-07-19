@@ -45,7 +45,7 @@ kendala keras untuk skrip rekamannya, bukan target perkiraan.
 
 **Visual:** Logo SHARK-Fin di layar hitam. Teks: `Tim 418 · SHARK-Fin`.
 
-> Tim 418. SHARK-Fin. Bank tahu datanya bocor dari orang lain.
+> SHARK-Fin. Bank tahu datanya bocor dari orang lain.
 
 ---
 
